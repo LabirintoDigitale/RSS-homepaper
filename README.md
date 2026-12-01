@@ -14,6 +14,7 @@ Card per le plance di Home Assistant che mostra le notizie di più feed RSS come
 - **Gestione fonti** dalla card: aggiungi, modifica, verifica o elimina i feed, oppure importali da un file OPML o da una **pagina web**. Basta l'indirizzo di un elenco come `https://rssly.io/feeds` o del sito di un giornale: il server trova i feed, anche nelle sottopagine, e ti fa scegliere quali aggiungere.
 - **Blocca notizie**: tieni premuta una notizia per nascondere tutte quelle che vengono dallo stesso percorso del sito.
 - **Larghezza e altezza automatiche**: la card può occupare tutta la pagina e riempire lo spazio in verticale.
+- **Modalità vecchio giornale** (`style: oldpaper`): le notizie impaginate come una pagina di giornale d'epoca, con testata in caratteri gotici, riquadri e foto in seppia o in bianco e nero. Anche il riassunto si apre nello stesso stile. Vedi [Vecchio giornale](#vecchio-giornale).
 
 ## Cosa serve
 
@@ -112,3 +113,27 @@ L'ingranaggio funziona con le plance modificabili dall'interfaccia. Con una plan
 | `feed_admin_url` | `http://192.168.1.249/news-aggregator/` | Cartella del server news-aggregator (senza nome file) |
 | `feed_admin_token` | — | Token per gestire fonti e traduzione sul server |
 | `layout_debug` | `false` | Scrive nella card i dati sulla larghezza, per capire problemi di layout |
+| `style` | `modern` | Aspetto: `modern` (la lista di sempre) o `oldpaper` (vecchio giornale) |
+| `oldpaper_masthead` | — | Nome del giornale in testata. Vuoto = titolo della card |
+| `oldpaper_font` | `classico` | Caratteri: `classico`, `fell` (stampa antica) o `macchina` (macchina da scrivere) |
+| `oldpaper_tone` | `seppia` | Carta: `seppia` (ingiallita) o `bn` (bianca) |
+| `oldpaper_photos` | `seppia` | Foto: `seppia`, `bn` (bianco e nero) o `no` (nascoste) |
+
+### Vecchio giornale
+
+![La card in modalità vecchio giornale](assets/screenshot-oldpaper.jpg)
+
+Con `style: oldpaper` la card diventa una pagina di giornale d'epoca: testata con data e numero di notizie, la prima notizia in apertura e le altre in colonne, ognuna nel suo riquadro con un titolo in stile diverso. Le foto passano in seppia o in bianco e nero, con la retinatura a puntini della stampa. Toccando una notizia il riassunto si apre come una pagina interna dello stesso giornale. Filtri, pressione lunga per bloccare un sito e traduzioni funzionano come sempre.
+
+Si imposta anche dall'ingranaggio, alla voce **Aspetto**:
+
+```yaml
+type: custom:rss-news-card
+style: oldpaper
+oldpaper_masthead: La Gazzetta di Casa
+oldpaper_font: classico
+oldpaper_tone: seppia
+oldpaper_photos: seppia
+```
+
+I caratteri arrivano da Google Fonts. Se il dispositivo non è collegato a internet, la card usa i caratteri serif del sistema.

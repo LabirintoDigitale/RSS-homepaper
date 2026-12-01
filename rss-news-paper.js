@@ -7,7 +7,7 @@
 // Bump this on every change you send me / every time you copy a new file to
 // the server. Shown at the top of the card so you can verify at a glance
 // which build is actually loaded, without opening dev tools.
-const CARD_VERSION = 'v1.31.0 · build 2026-11-19-02';
+const CARD_VERSION = 'v1.32.0 · build 2026-12-01-01';
 
 // ─── Defaults per il tuo setup (RSS server) ────────────────────────────────
 // Se l'utente non imposta questi valori nella card, vengono usati questi.
@@ -44,12 +44,40 @@ const LONG_PRESS_MS = 550;
 // uno scroll e non un long-press: annulliamo il timer.
 const LONG_PRESS_MOVE_TOLERANCE = 10;
 
+// ─── Modalità "oldpaper" (vecchio giornale) ──────────────────────────────────
+// Caratteri da Google Fonts: caricati nel documento solo se una card usa la
+// modalità oldpaper. Senza rete restano i serif di sistema (fallback nei font).
+const OLDPAPER_FONTS_URL = 'https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=Abril+Fatface&family=Playfair+Display+SC:wght@700;900&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=Special+Elite&display=swap';
+const OLDPAPER_FONTS = ['classico', 'fell', 'macchina'];
+const OLDPAPER_TONES = ['seppia', 'bn'];
+const OLDPAPER_PHOTOS = ['seppia', 'bn', 'no'];
+// Colori e caratteri della carta: valgono sia nella card sia nel popup del
+// riassunto (che sta fuori dalla card, in document.body).
+const OLDPAPER_VARS_CSS = `
+  .rss-op{--op-paper:#e6d8b8;--op-edge:#bf9f68;--op-ink:#24190d;--op-ink2:#43311d;--op-mute:#745c3c;
+    --op-mast:"UnifrakturMaguntia","Old English Text MT",Georgia,serif;
+    --op-head:"Playfair Display SC","Bodoni 72",Didot,Georgia,serif;
+    --op-fat:"Abril Fatface","Bodoni 72",Didot,Georgia,serif;
+    --op-body:"Old Standard TT","Times New Roman",Georgia,serif;
+    --op-noise:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .09 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");}
+  .rss-op[data-op-tone="bn"]{--op-paper:#ecebe6;--op-edge:#cfcdc4;--op-ink:#141414;--op-ink2:#3b3b3b;--op-mute:#6a6a66;}
+  .rss-op[data-op-font="fell"]{--op-head:"IM Fell English SC",Georgia,serif;--op-fat:"IM Fell English",Georgia,serif;--op-body:"IM Fell English",Georgia,serif;}
+  .rss-op[data-op-font="macchina"]{--op-mast:"Special Elite","Courier New",monospace;--op-head:"Special Elite","Courier New",monospace;--op-fat:"Special Elite","Courier New",monospace;--op-body:"Special Elite","Courier New",monospace;}
+  .rss-op-photo{position:relative;border:1px solid var(--op-ink);overflow:hidden;line-height:0;}
+  .rss-op-photo img{width:100%;height:auto;display:block;}
+  .rss-op[data-op-photos="seppia"] .rss-op-photo img{filter:grayscale(1) sepia(.9) saturate(1.15) contrast(1.25) brightness(.97);}
+  .rss-op[data-op-photos="bn"] .rss-op-photo img{filter:grayscale(1) contrast(1.35) brightness(1.03);}
+  .rss-op-photo::after{content:"";position:absolute;inset:0;background-image:radial-gradient(circle,rgba(0,0,0,.55) 30%,transparent 32%);background-size:3.2px 3.2px;mix-blend-mode:multiply;opacity:.55;pointer-events:none;}
+  .rss-op[data-op-photos="seppia"] .rss-op-photo::after{background-image:radial-gradient(circle,rgba(60,35,10,.6) 30%,transparent 32%);}
+`;
+
 // ─── Localizations ────────────────────────────────────────────────────────────
 const RSS_LOCALES = {
   en: {
     no_articles: 'No articles to display.',
     filter_all: 'All sources',
     filter_all_topics: 'All topics',
+    op: { masthead: 'The Gazette', edition: 'RSS Paper edition', news: 'news', read: 'Read', summary: 'The summary' },
     settings: {
       open: 'Settings', title: 'Card settings', save: 'Save', cancel: 'Cancel', saving: 'Saving…',
       err_load: 'Could not read the dashboard', err_save: 'Could not save the dashboard',
@@ -100,6 +128,21 @@ const RSS_LOCALES = {
       col_min_width:     'Minimum width of a news column in px (more space = more columns)',
       layout_debug:      'Show layout diagnostics (what the card detected about its width)',
       layout_hint:       'In Home Assistant\'s Masonry view a card sits in a 500 px column: if it is the only card on the page it comes out of the column and uses the space. In Panel or Sections views it already uses the whole width.',
+      op_style:            'Look',
+      op_modern:           'Modern',
+      op_oldpaper:         'Old newspaper (oldpaper)',
+      op_masthead:         'Newspaper name (empty = card title)',
+      op_font:             'Typefaces',
+      op_font_classico:    'Classic',
+      op_font_fell:        'Old print',
+      op_font_macchina:    'Typewriter',
+      op_tone:             'Paper',
+      op_tone_seppia:      'Yellowed (sepia)',
+      op_tone_bn:          'White (black and white)',
+      op_photos:           'Photos',
+      op_photos_seppia:    'Sepia',
+      op_photos_bn:        'Black and white',
+      op_photos_no:        'Hidden',
       title_size:        'Article title font size (px)',
       desc_size:         'Description font size (px)',
       color_hint:        'Leave empty for theme default',
@@ -181,6 +224,7 @@ const RSS_LOCALES = {
     no_articles: 'Nincs megjeleníthető cikk.',
     filter_all: 'Összes forrás',
     filter_all_topics: 'Összes téma',
+    op: { masthead: 'A Hírlap', edition: 'RSS Paper kiadás', news: 'hír', read: 'Olvasás', summary: 'Az összefoglaló' },
     summary: {
       loading: 'A cikk beolvasása…', open: 'Cikk megnyitása', close: 'Bezárás',
       stats: 'Statisztika', st_fetch: 'Az oldal letöltése', st_extract: 'A szöveg kinyerése', st_summarize: 'Az összefoglaló készítése', st_place: 'A hely keresése', st_translate: 'Fordítás olaszra',
@@ -226,6 +270,21 @@ const RSS_LOCALES = {
       col_min_width:       'Egy hírek oszlop minimális szélessége px-ben (több hely = több oszlop)',
       layout_debug:        'Elrendezési diagnosztika megjelenítése (mit észlelt a kártya a szélességéről)',
       layout_hint:         'A Home Assistant Masonry nézetében a kártya egy 500 px-es oszlopban áll: ha az oldal egyetlen kártyája, kilép az oszlopból és kihasználja a helyet. Panel vagy Szekciók nézetben már a teljes szélességet használja.',
+      op_style:            'Megjelenés',
+      op_modern:           'Modern',
+      op_oldpaper:         'Régi újság (oldpaper)',
+      op_masthead:         'Az újság neve (üres = a kártya címe)',
+      op_font:             'Betűtípusok',
+      op_font_classico:    'Klasszikus',
+      op_font_fell:        'Régi nyomat',
+      op_font_macchina:    'Írógép',
+      op_tone:             'Papír',
+      op_tone_seppia:      'Megsárgult (szépia)',
+      op_tone_bn:          'Fehér (fekete-fehér)',
+      op_photos:           'Fotók',
+      op_photos_seppia:    'Szépia',
+      op_photos_bn:        'Fekete-fehér',
+      op_photos_no:        'Rejtve',
       title_size:          'Cím betűmérete (px)',
       desc_size:           'Leírás betűmérete (px)',
       color_hint:          'Üresen hagyva a téma alapszínét használja',
@@ -307,6 +366,7 @@ const RSS_LOCALES = {
     no_articles: 'Keine Artikel zum Anzeigen.',
     filter_all: 'Alle Quellen',
     filter_all_topics: 'Alle Themen',
+    op: { masthead: 'Die Zeitung', edition: 'RSS-Paper-Ausgabe', news: 'Meldungen', read: 'Lesen', summary: 'Die Zusammenfassung' },
     summary: {
       loading: 'Artikel wird gelesen…', open: 'Artikel öffnen', close: 'Schließen',
       stats: 'Statistik', st_fetch: 'Seite wird geladen', st_extract: 'Text wird extrahiert', st_summarize: 'Zusammenfassung wird erstellt', st_place: 'Ort wird gesucht', st_translate: 'Übersetzung ins Italienische',
@@ -352,6 +412,21 @@ const RSS_LOCALES = {
       col_min_width:       'Mindestbreite einer Nachrichtenspalte in px (mehr Platz = mehr Spalten)',
       layout_debug:        'Layout-Diagnose anzeigen (was die Karte über ihre Breite erkannt hat)',
       layout_hint:         'In der Masonry-Ansicht von Home Assistant steht eine Karte in einer 500-px-Spalte: Ist sie die einzige Karte der Seite, verlässt sie die Spalte und nutzt den Platz. In der Panel- oder Bereichsansicht nutzt sie schon die ganze Breite.',
+      op_style:            'Aussehen',
+      op_modern:           'Modern',
+      op_oldpaper:         'Alte Zeitung (oldpaper)',
+      op_masthead:         'Name der Zeitung (leer = Kartentitel)',
+      op_font:             'Schriften',
+      op_font_classico:    'Klassisch',
+      op_font_fell:        'Alter Druck',
+      op_font_macchina:    'Schreibmaschine',
+      op_tone:             'Papier',
+      op_tone_seppia:      'Vergilbt (Sepia)',
+      op_tone_bn:          'Weiß (schwarz-weiß)',
+      op_photos:           'Fotos',
+      op_photos_seppia:    'Sepia',
+      op_photos_bn:        'Schwarz-weiß',
+      op_photos_no:        'Ausgeblendet',
       title_size:          'Schriftgröße Artikeltitel (px)',
       desc_size:           'Schriftgröße Beschreibung (px)',
       color_hint:          'Leer lassen für Themenstandardfarbe',
@@ -433,6 +508,7 @@ const RSS_LOCALES = {
     no_articles: 'Nessun articolo da mostrare.',
     filter_all: 'Tutte le fonti',
     filter_all_topics: 'Tutti gli argomenti',
+    op: { masthead: 'La Gazzetta', edition: 'Edizione RSS Paper', news: 'notizie', read: 'Leggi', summary: 'Il riassunto' },
     settings: {
       open: 'Impostazioni', title: 'Impostazioni della card', save: 'Salva', cancel: 'Annulla', saving: 'Salvataggio…',
       err_load: 'Non riesco a leggere la plancia', err_save: 'Non riesco a salvare la plancia',
@@ -483,6 +559,21 @@ const RSS_LOCALES = {
       col_min_width:        'Larghezza minima di una colonna di notizie in px (più spazio = più colonne)',
       layout_debug:         'Mostra la diagnostica del layout (cosa ha rilevato la card sulla sua larghezza)',
       layout_hint:          'Nella vista Masonry di Home Assistant la card sta in una colonna di 500 px: se è l\'unica della pagina esce dalla colonna e usa lo spazio. Nelle viste Pannello o Sezioni usa già tutta la larghezza.',
+      op_style:            'Aspetto',
+      op_modern:           'Moderno',
+      op_oldpaper:         'Vecchio giornale (oldpaper)',
+      op_masthead:         'Nome del giornale (vuoto = titolo della card)',
+      op_font:             'Caratteri',
+      op_font_classico:    'Classico',
+      op_font_fell:        'Stampa antica',
+      op_font_macchina:    'Macchina da scrivere',
+      op_tone:             'Carta',
+      op_tone_seppia:      'Ingiallita (seppia)',
+      op_tone_bn:          'Bianca (bianco e nero)',
+      op_photos:           'Foto',
+      op_photos_seppia:    'Seppia',
+      op_photos_bn:        'Bianco e nero',
+      op_photos_no:        'Nascoste',
       title_size:           'Dimensione carattere titolo (px)',
       desc_size:            'Dimensione carattere descrizione (px)',
       color_hint:           'Lascia vuoto per il colore predefinito del tema',
@@ -657,6 +748,7 @@ class RssNewsCard extends HTMLElement {
       max_width: 0,
       column_min_width: 380,
       layout_debug: false,
+      style: 'modern',
       title_font_size: 15,
       desc_font_size: 14,
       card_title_color: '',
@@ -701,6 +793,12 @@ class RssNewsCard extends HTMLElement {
       column_min_width: Math.min(900, Math.max(240, Number(config.column_min_width) || 380)),
       // Scrive nella card cosa ha rilevato sulla larghezza (vista, spazio, quante card): serve a capire perché non si allarga.
       layout_debug:     config.layout_debug === true,
+      // Aspetto: 'modern' (la lista di sempre) o 'oldpaper' (pagina di vecchio giornale, con riassunto nello stesso stile).
+      style:            config.style === 'oldpaper' ? 'oldpaper' : 'modern',
+      oldpaper_masthead: typeof config.oldpaper_masthead === 'string' ? config.oldpaper_masthead : '',
+      oldpaper_font:    OLDPAPER_FONTS.includes(config.oldpaper_font) ? config.oldpaper_font : 'classico',
+      oldpaper_tone:    OLDPAPER_TONES.includes(config.oldpaper_tone) ? config.oldpaper_tone : 'seppia',
+      oldpaper_photos:  OLDPAPER_PHOTOS.includes(config.oldpaper_photos) ? config.oldpaper_photos : 'seppia',
       title_font_size:  config.title_font_size || 15,
       desc_font_size:   config.desc_font_size || 14,
       card_title_color: config.card_title_color || '',
@@ -1010,6 +1108,74 @@ class RssNewsCard extends HTMLElement {
     return this._getVisited().has(url);
   }
 
+  _isOldPaper() { return this._config && this._config.style === 'oldpaper'; }
+
+  // Carica una sola volta, nel documento, i caratteri della modalità oldpaper.
+  // Le @font-face del documento valgono anche dentro le shadow root della plancia.
+  _ensureOldPaperFonts() {
+    if (document.getElementById('rss-oldpaper-fonts')) return;
+    const link = document.createElement('link');
+    link.id = 'rss-oldpaper-fonts';
+    link.rel = 'stylesheet';
+    link.href = OLDPAPER_FONTS_URL;
+    document.head.appendChild(link);
+  }
+
+  _oldPaperMasthead() {
+    const name = String(this._config.oldpaper_masthead || '').trim() || String(this._config.title || '').trim();
+    return name || this._t().op.masthead;
+  }
+
+  // Applica (o toglie) la modalità oldpaper all'elemento: classe e attributi letti dal CSS.
+  _applyOldPaperAttrs(el, on) {
+    if (!el) return;
+    el.classList.toggle('rss-op', on);
+    if (on) {
+      el.dataset.opTone = this._config.oldpaper_tone;
+      el.dataset.opFont = this._config.oldpaper_font;
+      el.dataset.opPhotos = this._config.oldpaper_photos;
+    } else {
+      delete el.dataset.opTone; delete el.dataset.opFont; delete el.dataset.opPhotos;
+    }
+  }
+
+  // Pagina di vecchio giornale: testata, poi le notizie in colonne come riquadri.
+  // Ogni riquadro resta un .rss-article-row con data-rss-url, così tocco, pressione
+  // lunga (blocca percorso), riassunto e memoria dello scroll funzionano come sempre.
+  _buildOldPaperHtml(articles) {
+    const { show_source, show_date, show_description, show_original, oldpaper_photos } = this._config;
+    const t = this._t();
+    const date = new Date().toLocaleDateString(this._getDateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const mast = `
+      <div class="rss-op-mast">
+        <div class="rss-op-name">${this._escHtml(this._oldPaperMasthead())}</div>
+        <div class="rss-op-sub"><span>${this._escHtml(date.charAt(0).toUpperCase() + date.slice(1))}</span><span>${this._escHtml(t.op.edition)}</span><span>${articles.length} ${this._escHtml(t.op.news)}</span></div>
+      </div>`;
+    if (articles.length === 0) return mast + `<div class="rss-op-empty">${t.no_articles}</div>`;
+    return mast + articles.map((a, i) => {
+      const topic = this._topicLabel(a);
+      const provider = this._providerLabel(a);
+      const isAggregator = /google/i.test(String(provider || ''));
+      const { main: titleMain, publication } = isAggregator ? this._splitAggregatorTitle(a) : { main: a.title, publication: null };
+      const imgSrc = oldpaper_photos !== 'no' ? this._resolveArticleImage(a) : '';
+      const variant = i === 0 ? 'rss-op-lead' : 'rss-op-v' + ((i % 6) + 1);
+      const visited = this._isVisited(a.link) ? ' rss-op-visited' : '';
+      const desc = show_description && a.description ? this._cleanDescription(a.description) : '';
+      const srcLeft = [show_source && provider ? provider : '', show_date ? this._formatDate(a.pubDate) : ''].filter(Boolean).join(' · ');
+      const srcRight = show_source && topic && String(topic).toLowerCase() !== String(provider).toLowerCase() ? topic : '';
+      return `
+      <div class="rss-article-row rss-op-item ${variant}${visited}" data-rss-url="${a.link}">
+        ${(srcLeft || srcRight) ? `<div class="rss-op-src"><span>${srcLeft}</span><span>${srcRight}</span></div>` : ''}
+        <div class="rss-op-h">${titleMain}${publication ? ` <span class="rss-op-pub">– ${publication}</span>` : ''}</div>
+        ${show_original && a.title_original ? `<div class="rss-op-orig">${a.title_original}</div>` : ''}
+        ${imgSrc ? `<div class="rss-op-photo"><img src="${imgSrc}" draggable="false" alt="" onerror="this.parentNode.style.display='none'"/></div>` : ''}
+        ${desc ? `<div class="rss-op-d">${desc}</div>` : ''}
+        ${desc && show_original && a.description_original ? `<div class="rss-op-orig">${this._cleanDescription(a.description_original)}</div>` : ''}
+        <div class="rss-op-more">${this._escHtml(t.op.read)} ☞</div>
+      </div>`;
+    }).join('');
+  }
+
   _buildArticlesHtml(articles) {
     const { show_source, show_date, show_description, show_original, title_font_size, desc_font_size, article_title_color, desc_color } = this._config;
     const t = this._t();
@@ -1288,6 +1454,29 @@ class RssNewsCard extends HTMLElement {
       .rss-sum-btn-secondary{background:transparent;color:var(--secondary-text-color,#aaa);}
       .rss-sum-btn-secondary:hover{background:var(--secondary-background-color,rgba(255,255,255,0.08));}
       .rss-sum-btn-primary{background:var(--primary-color,#03a9f4);color:var(--text-primary-color,#fff);}
+      ${OLDPAPER_VARS_CSS}
+      .rss-sum-overlay.rss-op{background:rgba(20,14,6,0.62);}
+      .rss-op .rss-sum-box{--card-background-color:var(--op-paper);--primary-text-color:var(--op-ink);--secondary-text-color:var(--op-mute);--divider-color:var(--op-edge);--primary-color:var(--op-ink);--text-primary-color:var(--op-paper);
+        background-color:var(--op-paper);background-image:radial-gradient(ellipse at center,transparent 50%,color-mix(in srgb,var(--op-edge) 75%,transparent) 100%),var(--op-noise);
+        color:var(--op-ink);border-radius:0;border:1px solid var(--op-ink);max-width:760px;font-family:var(--op-body);}
+      .rss-op-sum-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:11px;text-transform:uppercase;letter-spacing:.16em;border-bottom:4px double var(--op-ink);padding-bottom:5px;margin-bottom:8px;}
+      .rss-op-sum-mast{font-family:var(--op-mast);font-size:20px;letter-spacing:0;text-transform:none;line-height:1;}
+      .rss-op .rss-sum-meta{text-transform:uppercase;letter-spacing:.14em;}
+      .rss-op .rss-sum-meta span{color:var(--op-mute)!important;}
+      .rss-op .rss-sum-title{font-family:var(--op-fat);font-weight:400;font-size:clamp(24px,5vw,38px);line-height:1.04;text-align:center;}
+      .rss-op[data-op-font="macchina"] .rss-sum-title{font-size:clamp(20px,4vw,30px);}
+      .rss-op .rss-sum-place{font-family:var(--op-body);font-style:italic;font-weight:400;font-size:.5em;}
+      .rss-op .rss-sum-head{border-bottom:3px double var(--op-ink);padding-bottom:8px;}
+      .rss-op-sum-photo{margin-top:10px;}
+      .rss-op-sum-photo img{max-height:28vh;object-fit:cover;}
+      .rss-op .rss-sum-body{font-size:16px;line-height:1.45;}
+      .rss-op .rss-sum-list{list-style:none;padding:0;columns:2 15em;column-gap:20px;column-rule:1px solid var(--op-ink);text-align:justify;hyphens:auto;}
+      .rss-op .rss-sum-list li{margin-bottom:.55em;break-inside:avoid-column;}
+      .rss-op .rss-sum-list:not(.rss-sum-list-orig) li:first-child::first-letter{font-family:var(--op-fat);font-size:3em;float:left;line-height:.8;padding:5px 6px 0 0;}
+      .rss-op .rss-sum-orig-title{border-top:1px solid var(--op-ink);}
+      .rss-op .rss-sum-actions{border-top:4px double var(--op-ink);justify-content:space-between;}
+      .rss-op .rss-sum-btn{border-radius:0;border:1.5px solid var(--op-ink);font-family:var(--op-body);font-weight:400;text-transform:uppercase;letter-spacing:.12em;}
+      .rss-op .rss-sum-btn-secondary{color:var(--op-ink);}
     `;
     document.head.appendChild(style);
   }
@@ -1551,16 +1740,27 @@ class RssNewsCard extends HTMLElement {
       meta.push(`<span style="font-weight:600;">${this._escHtml(provider)}</span>`);
     }
     meta.push(`<span>${this._escHtml(this._formatDate(article.pubDate))}</span>`);
-
+    // Modalità oldpaper: testata piccola in cima e foto dell'articolo sotto il titolo.
+    const oldPaper = this._isOldPaper();
+    const opImg = oldPaper && this._config.oldpaper_photos !== 'no' ? this._resolveArticleImage(article) : '';
+    const opTop = oldPaper
+      ? `<div class="rss-op-sum-top"><span class="rss-op-sum-mast">${this._escHtml(this._oldPaperMasthead())}</span><span>${this._escHtml(this._t().op.summary)}</span></div>`
+      : '';
+    const opPhoto = opImg
+      ? `<div class="rss-op-photo rss-op-sum-photo"><img src="${this._escHtml(opImg)}" alt="" onerror="this.parentNode.style.display='none'"/></div>`
+      : '';
     const overlay = document.createElement('div');
     overlay.className = 'rss-sum-overlay';
+    this._applyOldPaperAttrs(overlay, oldPaper);
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
     overlay.innerHTML = `
       <div class="rss-sum-box">
         <div class="rss-sum-head">
+          ${opTop}
           <div class="rss-sum-meta">${meta.join('<span style="opacity:0.4;">·</span>')}</div>
           <div class="rss-sum-title">${this._summaryTitleHtml(titleMain, publication, null)}</div>
+          ${opPhoto}
         </div>
         <div class="rss-sum-body"><div class="rss-sum-loading"><span class="rss-sum-spinner"></span>${this._escHtml(t.loading)}</div></div>
         <div class="rss-sum-actions">
@@ -1687,6 +1887,47 @@ class RssNewsCard extends HTMLElement {
           .rss-articles.rss-multicol .rss-article-row img{aspect-ratio:16/9;object-fit:cover;}
           .rss-scroll{overflow-y:scroll;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:var(--divider-color) transparent;}
           .rss-article-row,.rss-article-row *{-webkit-user-select:none!important;-moz-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important;}
+          ${OLDPAPER_VARS_CSS}
+          ha-card.rss-op{display:block;background-color:var(--op-paper);background-image:radial-gradient(ellipse at center,transparent 55%,color-mix(in srgb,var(--op-edge) 70%,transparent) 100%),var(--op-noise);color:var(--op-ink);border-radius:2px;}
+          .rss-op .rss-title-el{display:none;}
+          .rss-op .rss-version,.rss-op .rss-settings-btn{color:var(--op-mute);}
+          .rss-op .rss-settings-btn:hover{background:transparent;color:var(--op-ink);}
+          .rss-op .rss-source-filter-btn,.rss-op .rss-topic-filter-btn{background:transparent;border:1px solid var(--op-ink);border-radius:0;color:var(--op-ink);font-family:var(--op-body);text-transform:uppercase;letter-spacing:.08em;}
+          .rss-op .rss-scroll{scrollbar-color:var(--op-edge) transparent;}
+          .rss-articles.rss-op-articles{display:block;columns:var(--rss-op-col,230px);column-gap:12px;}
+          .rss-op-mast{column-span:all;text-align:center;border-bottom:4px double var(--op-ink);padding-bottom:6px;margin-bottom:10px;color:var(--op-ink);}
+          .rss-op-name{font-family:var(--op-mast);font-size:clamp(34px,7vw,80px);line-height:1;}
+          .rss-op[data-op-font="macchina"] .rss-op-name{text-transform:uppercase;letter-spacing:.04em;font-size:clamp(26px,5vw,56px);}
+          .rss-op-sub{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 14px;border-top:1px solid var(--op-ink);margin-top:6px;padding-top:4px;font-family:var(--op-body);font-size:12px;text-transform:uppercase;letter-spacing:.12em;}
+          .rss-op-empty{column-span:all;padding:20px;text-align:center;font-family:var(--op-body);font-style:italic;color:var(--op-mute);}
+          .rss-op-item{break-inside:avoid;-webkit-column-break-inside:avoid;display:flex;flex-direction:column;gap:5px;margin:0 0 12px;padding:8px 9px 9px;border:1.5px solid var(--op-ink);color:var(--op-ink);font-family:var(--op-body);cursor:pointer;-webkit-tap-highlight-color:transparent;box-sizing:border-box;}
+          .rss-op-item:hover{background-color:color-mix(in srgb,var(--op-ink) 6%,transparent);}
+          .rss-op-src{display:flex;justify-content:space-between;gap:8px;font-size:10.5px;text-transform:uppercase;letter-spacing:.14em;color:var(--op-mute);border-bottom:1px solid var(--op-ink);padding-bottom:3px;}
+          .rss-op-h{font-family:var(--op-head);font-weight:900;line-height:1.04;color:var(--op-ink);font-size:calc(var(--rss-op-title,15px) * 1.3);word-break:break-word;}
+          .rss-op[data-op-font="macchina"] .rss-op-h{font-weight:400;}
+          .rss-op-pub{font-family:var(--op-body);font-style:italic;font-weight:400;font-size:.75em;color:var(--op-mute);}
+          .rss-op-orig{font-style:italic;font-size:12px;color:var(--op-mute);}
+          .rss-op-d{font-size:var(--rss-op-desc,13.5px);line-height:1.32;text-align:justify;hyphens:auto;color:var(--op-ink2);}
+          .rss-op-d::first-letter{font-family:var(--op-fat);font-size:1.9em;float:left;line-height:.85;padding:3px 4px 0 0;color:var(--op-ink);}
+          .rss-op-more{font-size:11px;text-transform:uppercase;letter-spacing:.14em;text-align:right;margin-top:auto;}
+          .rss-op-visited .rss-op-h{opacity:.55;}
+          .rss-op-v1 .rss-op-h{text-align:center;text-transform:uppercase;font-size:calc(var(--rss-op-title,15px) * 1.4);}
+          .rss-op-v2 .rss-op-h{font-family:var(--op-fat);font-weight:400;font-size:calc(var(--rss-op-title,15px) * 1.6);}
+          .rss-op-v3{border-width:4px;border-style:double;}
+          .rss-op-v3 .rss-op-h{text-align:center;}
+          .rss-op-v4 .rss-op-h{background:var(--op-ink);color:var(--op-paper);padding:5px 6px 6px;text-align:center;text-transform:uppercase;letter-spacing:.03em;font-size:calc(var(--rss-op-title,15px) * 1.15);}
+          .rss-op-v4 .rss-op-pub{color:var(--op-paper);}
+          .rss-op-v5 .rss-op-h{font-family:var(--op-body);font-style:italic;font-weight:700;font-size:calc(var(--rss-op-title,15px) * 1.35);}
+          .rss-op-v6{border-style:dashed;}
+          .rss-op-v6 .rss-op-h{text-align:center;text-transform:uppercase;letter-spacing:.06em;font-size:calc(var(--rss-op-title,15px) * 1.1);border-top:2px solid var(--op-ink);border-bottom:2px solid var(--op-ink);padding:3px 0;}
+          .rss-op-lead{column-span:all;border-width:3px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-areas:"src src" "h h" "orig orig" "photo d" "photo origd" "photo more";gap:6px 16px;margin-bottom:14px;}
+          .rss-op-lead .rss-op-photo img{max-height:340px;object-fit:cover;}
+          .rss-op-lead>.rss-op-src{grid-area:src;} .rss-op-lead>.rss-op-h{grid-area:h;} .rss-op-lead>.rss-op-photo{grid-area:photo;align-self:start;}
+          .rss-op-lead>.rss-op-d{grid-area:d;font-size:calc(var(--rss-op-desc,13.5px) * 1.15);} .rss-op-lead>.rss-op-more{grid-area:more;align-self:end;}
+          .rss-op-lead>.rss-op-orig:not(:has(~ .rss-op-photo)){grid-area:orig;} .rss-op-lead>.rss-op-photo~.rss-op-orig{grid-area:origd;}
+          .rss-op-lead .rss-op-h{font-family:var(--op-fat);font-weight:400;font-size:calc(var(--rss-op-title,15px) * 2.6);text-align:center;line-height:1;}
+          .rss-op-lead:not(:has(.rss-op-photo)){grid-template-columns:minmax(0,1fr);grid-template-areas:"src" "h" "orig" "d" "origd" "more";}
+          @media (max-width:640px){.rss-op-lead{grid-template-columns:minmax(0,1fr);grid-template-areas:"src" "h" "orig" "photo" "d" "origd" "more";}.rss-op-lead .rss-op-h{font-size:calc(var(--rss-op-title,15px) * 1.9);}}
         </style>
         <div class="rss-inner">
           <div class="rss-header">
@@ -2591,8 +2832,14 @@ class RssNewsCard extends HTMLElement {
     const diagEl = this.querySelector('.rss-diag');
     const artEl = this.querySelector('.rss-articles');
     if (diagEl) diagEl.innerHTML = issues.length > 0 ? this._renderDiagnostics(issues) : '';
+    const oldPaper = this._isOldPaper();
+    if (oldPaper) this._ensureOldPaperFonts();
+    this._applyOldPaperAttrs(this.querySelector('ha-card'), oldPaper);
     if (artEl) {
-      artEl.innerHTML = this._buildArticlesHtml(filteredArticles);
+      artEl.classList.toggle('rss-op-articles', oldPaper);
+      artEl.style.setProperty('--rss-op-title', (Number(this._config.title_font_size) || 15) + 'px');
+      artEl.style.setProperty('--rss-op-desc', Math.max(11, (Number(this._config.desc_font_size) || 14) - 0.5) + 'px');
+      artEl.innerHTML = oldPaper ? this._buildOldPaperHtml(filteredArticles) : this._buildArticlesHtml(filteredArticles);
       // Attach click listeners – popup on desktop, in-app modal on mobile/companion app
       artEl.querySelectorAll('.rss-article-row').forEach(row => {
         let lpTimer = null;
@@ -2653,6 +2900,7 @@ class RssNewsCard extends HTMLElement {
           this._markVisited(url);
           const titleEl = row.querySelector('.rss-atitle');
           if (titleEl) titleEl.style.color = 'var(--disabled-text-color)';
+          row.classList.add('rss-op-visited');
           // Popup col riassunto invece dell'apertura immediata (disattivabile
           // con summary_popup: false). Il bottone "Apri articolo" del popup
           // porta poi alla pagina vera.
@@ -2783,6 +3031,30 @@ class RssNewsCardEditor extends HTMLElement {
 
         <label>${t.ed.entity}</label>
         <input type="text" id="ed-entity" placeholder="${DEFAULT_ENTITY}" value="${c.entity || ''}"/>
+
+        <div style="margin-top:18px;padding-top:12px;border-top:1px solid var(--divider-color);">
+          <label for="ed-style">${t.ed.op_style}</label>
+          <select id="ed-style" style="width:100%;">
+            <option value="modern" ${c.style !== 'oldpaper' ? 'selected' : ''}>${t.ed.op_modern}</option>
+            <option value="oldpaper" ${c.style === 'oldpaper' ? 'selected' : ''}>${t.ed.op_oldpaper}</option>
+          </select>
+          <div id="ed-op-opts" ${c.style === 'oldpaper' ? '' : 'hidden'}>
+            <label for="ed-op-masthead">${t.ed.op_masthead}</label>
+            <input type="text" id="ed-op-masthead" placeholder="${t.op.masthead}" value="${String(c.oldpaper_masthead || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"/>
+            <label for="ed-op-font">${t.ed.op_font}</label>
+            <select id="ed-op-font" style="width:100%;">
+              ${OLDPAPER_FONTS.map(v => `<option value="${v}" ${(c.oldpaper_font || 'classico') === v ? 'selected' : ''}>${t.ed['op_font_' + v]}</option>`).join('')}
+            </select>
+            <label for="ed-op-tone">${t.ed.op_tone}</label>
+            <select id="ed-op-tone" style="width:100%;">
+              ${OLDPAPER_TONES.map(v => `<option value="${v}" ${(c.oldpaper_tone || 'seppia') === v ? 'selected' : ''}>${t.ed['op_tone_' + v]}</option>`).join('')}
+            </select>
+            <label for="ed-op-photos">${t.ed.op_photos}</label>
+            <select id="ed-op-photos" style="width:100%;">
+              ${OLDPAPER_PHOTOS.map(v => `<option value="${v}" ${(c.oldpaper_photos || 'seppia') === v ? 'selected' : ''}>${t.ed['op_photos_' + v]}</option>`).join('')}
+            </select>
+          </div>
+        </div>
 
         <div style="margin-top:18px;padding-top:12px;border-top:1px solid var(--divider-color);">
           <label>${t.ed.feed_admin_url}</label>
@@ -3084,6 +3356,21 @@ class RssNewsCardEditor extends HTMLElement {
     bindChk('#tog-layout-debug', 'layout_debug');
 
     bind('#ed-entity', 'entity');
+
+    // ─ Aspetto: moderno / oldpaper ─
+    const styleSel = this.querySelector('#ed-style');
+    if (styleSel) {
+      styleSel.addEventListener('change', e => {
+        this._upd('style', e.target.value);
+        const opts = this.querySelector('#ed-op-opts');
+        if (opts) opts.hidden = e.target.value !== 'oldpaper';
+      });
+    }
+    bind('#ed-op-masthead', 'oldpaper_masthead');
+    [['#ed-op-font', 'oldpaper_font'], ['#ed-op-tone', 'oldpaper_tone'], ['#ed-op-photos', 'oldpaper_photos']].forEach(([id, key]) => {
+      const el = this.querySelector(id);
+      if (el) el.addEventListener('change', e => this._upd(key, e.target.value));
+    });
 
     // ─ Fonti RSS lato server (config.php via sources_admin.php) ─
     const feedUrlEl = this.querySelector('#ed-feed-admin-url');
@@ -3713,6 +4000,13 @@ class RssNewsCardEditor extends HTMLElement {
     set('#ed-feed-admin-url',           c.feed_admin_url);
     set('#ed-feed-admin-token',         c.feed_admin_token);
     set('#ed-opml-url',                 c.opml_url);
+    set('#ed-style',                    c.style === 'oldpaper' ? 'oldpaper' : 'modern');
+    set('#ed-op-masthead',              c.oldpaper_masthead);
+    set('#ed-op-font',                  c.oldpaper_font || 'classico');
+    set('#ed-op-tone',                  c.oldpaper_tone || 'seppia');
+    set('#ed-op-photos',                c.oldpaper_photos || 'seppia');
+    const opOpts = this.querySelector('#ed-op-opts');
+    if (opOpts) opOpts.hidden = c.style !== 'oldpaper';
     setChk('#tog-source', c.show_source !== false);
     setChk('#tog-date',   c.show_date !== false);
     setChk('#tog-desc',   c.show_description !== false);
