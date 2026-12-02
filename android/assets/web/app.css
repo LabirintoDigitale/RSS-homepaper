@@ -105,6 +105,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-col
 .menu-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary-color); }
 .menu-group { border-top: 1px solid var(--divider-color); border-bottom: 1px solid var(--divider-color); margin: 4px 0; padding: 4px 0; }
 .menu-label { padding: 8px 16px 2px; font-size: 12px; color: var(--secondary-text-color); text-transform: uppercase; letter-spacing: .06em; }
+.menu > button.menu-exit { margin-top: 18px; border-top: 1px solid var(--divider-color); padding-top: 14px; font-weight: 500; }
 .menu-info { padding: 8px 16px 4px; font-size: 12px; color: var(--secondary-text-color); border-top: 1px solid var(--divider-color); margin-top: 4px; line-height: 1.4; }
 
 /* Card picker */

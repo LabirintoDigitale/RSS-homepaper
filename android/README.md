@@ -11,8 +11,8 @@ App che mostra la card **RSS Paper** a tutto schermo, con le stesse impostazioni
   - **Scegli la card**, se nelle plance ce n'è più di una;
   - **Stile su questo dispositivo** (solo per chi non è amministratore): *Come in Home Assistant*, *Moderno* o *Vecchio giornale*. Vale solo su quel telefono; le altre impostazioni restano quelle della card;
   - **Schermo sempre acceso**;
-  - **Esci**: chiude l'app e tiene indirizzo, utente e password, così alla prossima apertura entra da sola;
-  - **Cambia accesso**: dimentica la password e torna alla schermata di accesso.
+  - **Cambia accesso**: dimentica la password e torna alla schermata di accesso;
+  - **Esci**, in fondo e separato dalle altre voci: chiude l'app e tiene indirizzo, utente e password, così alla prossima apertura entra da sola.
 - **Tasto indietro**: chiude riassunto, impostazioni o menu; se non c'è niente aperto, esce.
 - Gli articoli e le altre pagine esterne si aprono nel browser del telefono.
 
