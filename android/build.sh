@@ -11,8 +11,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION_NAME="${VERSION_NAME:-1.0.0}"
-VERSION_CODE="${VERSION_CODE:-1}"
+# Version: from the environment, otherwise from the VERSION file ("<name> <code>").
+read -r FILE_VERSION_NAME FILE_VERSION_CODE < VERSION
+VERSION_NAME="${VERSION_NAME:-$FILE_VERSION_NAME}"
+VERSION_CODE="${VERSION_CODE:-$FILE_VERSION_CODE}"
 OUT=build
 JAR="${ANDROID_JAR:-$OUT/android-33.jar}"
 KS="${KEYSTORE:-keystore/rsspaper.jks}"
@@ -42,6 +44,10 @@ dalvik-exchange --dex --min-sdk-version=24 --output="$OUT/classes.dex" "$OUT/cla
 (cd "$OUT" && zip -q -j unsigned.apk classes.dex)
 zipalign -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
+if [ ! -f "$KS" ] && [ -n "${REQUIRE_KEYSTORE:-}" ]; then
+  echo "Missing signing key $KS (in GitHub: secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD)" >&2
+  exit 1
+fi
 if [ ! -f "$KS" ]; then
   echo "Creating a new signing key in $KS"
   head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' > "$KS_PASS_FILE"
@@ -52,4 +58,5 @@ apksigner sign --ks "$KS" --ks-key-alias rsspaper --ks-pass "file:$KS_PASS_FILE"
   --out "$OUT/RSSPaper-$VERSION_NAME.apk" "$OUT/aligned.apk"
 apksigner verify "$OUT/RSSPaper-$VERSION_NAME.apk"
 rm -f "$OUT/unsigned.apk" "$OUT/aligned.apk" "$OUT"/*.idsig
+cp "$OUT/RSSPaper-$VERSION_NAME.apk" "$OUT/RSSPaper.apk"
 echo "Built $OUT/RSSPaper-$VERSION_NAME.apk"

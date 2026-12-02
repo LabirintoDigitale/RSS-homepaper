@@ -267,6 +267,13 @@
   let language = (navigator.language || 'it').slice(0, 2);
   let card = null;
   let cardChoice = null;        // { dashboard, path, config }
+  // Style chosen on this device. Only for users who are not administrators: the card's
+  // settings are shared by everyone and only an administrator changes them (gear).
+  let localStyle = store.get('style') || '';
+  const isAdmin = () => !!(user && user.is_admin);
+  function effectiveConfig(config) {
+    return (!isAdmin() && localStyle) ? { ...config, style: localStyle } : config;
+  }
 
   function makeHass() {
     return {
@@ -411,14 +418,15 @@
   let lastConfigKey = '';
   function mount(choice) {
     const root = $('root');
+    const config = effectiveConfig(choice.config);
     if (!card) {
       card = document.createElement('rss-news-card');
-      card.setConfig(choice.config);
+      card.setConfig(config);
       root.appendChild(card);
-    } else if (stable(choice.config) !== lastConfigKey) {
-      card.setConfig(choice.config);
+    } else if (stable(config) !== lastConfigKey) {
+      card.setConfig(config);
     }
-    lastConfigKey = stable(choice.config);
+    lastConfigKey = stable(config);
     card.hass = makeHass();
   }
 
@@ -527,6 +535,8 @@
     $('menu-btn').setAttribute('aria-expanded', String(show));
     if (show) {
       $('keep-on').checked = app ? app.getKeepScreenOn() : false;
+      $('menu-style').hidden = isAdmin() || !card;
+      document.querySelectorAll('#menu-style input[name="style"]').forEach((r) => { r.checked = r.value === localStyle; });
       updateMenuInfo();
     }
   }
@@ -563,12 +573,19 @@
     const act = b.dataset.act;
     if (act === 'reload') location.reload();
     if (act === 'pick') openPicker();
+    if (act === 'exit') { toggleMenu(false); if (app && app.exitApp) app.exitApp(); }
     if (act === 'logout') {
       tokens = null; store.del('tokens'); store.del('card');
       if (app) app.logout();
     }
   });
   $('keep-on').addEventListener('change', (e) => { if (app) app.setKeepScreenOn(e.target.checked); });
+  $('menu-style').addEventListener('change', (e) => {
+    if (e.target.name !== 'style') return;
+    localStyle = e.target.value;
+    if (localStyle) store.set('style', localStyle); else store.del('style');
+    if (cardChoice) mount(cardChoice);
+  });
   $('picker-close').addEventListener('click', () => { $('picker').hidden = true; });
   $('picker').addEventListener('click', (e) => { if (e.target === $('picker')) $('picker').hidden = true; });
   $('btn-retry').addEventListener('click', () => location.reload());

@@ -29,8 +29,15 @@
 <div id="menu" class="menu" hidden>
   <button type="button" data-act="reload">Ricarica</button>
   <button type="button" data-act="pick" id="menu-pick" hidden>Scegli la card…</button>
+  <div class="menu-group" id="menu-style" hidden>
+    <div class="menu-label">Stile su questo dispositivo</div>
+    <label class="menu-check"><input type="radio" name="style" value=""> Come in Home Assistant</label>
+    <label class="menu-check"><input type="radio" name="style" value="modern"> Moderno</label>
+    <label class="menu-check"><input type="radio" name="style" value="oldpaper"> Vecchio giornale</label>
+  </div>
   <label class="menu-check"><input type="checkbox" id="keep-on"> Schermo sempre acceso</label>
-  <button type="button" data-act="logout">Esci e cambia accesso</button>
+  <button type="button" data-act="exit">Esci</button>
+  <button type="button" data-act="logout">Cambia accesso</button>
   <div class="menu-info" id="menu-info"></div>
 </div>
 <div id="picker" class="picker" hidden>

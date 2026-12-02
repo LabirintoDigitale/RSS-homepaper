@@ -18,7 +18,7 @@ Card per le plance di Home Assistant che mostra le notizie di più feed RSS come
 
 ## App Android
 
-Nella cartella [`android/`](android/) c'è l'app **RSS Paper** per Android: mostra la card a tutto schermo, con le stesse impostazioni che ha in Home Assistant. Si accede con indirizzo, utente e password di Home Assistant; se cambi la card in Home Assistant, l'app si aggiorna da sola. L'APK pronto è in [`android/dist/`](android/dist/). Istruzioni in [android/README.md](android/README.md).
+Nella cartella [`android/`](android/) c'è l'app **RSS Paper** per Android: mostra la card a tutto schermo, con le stesse impostazioni che ha in Home Assistant. Si accede con indirizzo, utente e password di Home Assistant; se cambi la card in Home Assistant, l'app si aggiorna da sola. L'APK pronto è [`android/dist/RSSPaper.apk`](android/dist/RSSPaper.apk). Istruzioni in [android/README.md](android/README.md).
 
 ## Cosa serve
 

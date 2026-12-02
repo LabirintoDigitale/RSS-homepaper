@@ -352,6 +352,13 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() { public void run() { loadSetup(); } });
         }
 
+        /** Closes the app; address, user and password stay saved. */
+        @JavascriptInterface
+        public void exitApp() {
+            if (!trusted()) return;
+            runOnUiThread(new Runnable() { public void run() { finishAndRemoveTask(); } });
+        }
+
         @JavascriptInterface
         public void setDashboard(String seg) {
             if (!trusted() || seg == null || !seg.matches("[A-Za-z0-9_.-]+")) return;
