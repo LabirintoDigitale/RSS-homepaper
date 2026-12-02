@@ -2,7 +2,17 @@
 
 Card per le plance di Home Assistant che mostra le notizie di più feed RSS come un giornale: immagini, fonte, argomento, data e descrizione, su più colonne quando c'è spazio.
 
+Ha due aspetti: **moderno**, la lista di sempre, e **vecchio giornale**, una pagina di giornale d'epoca con foto in seppia. C'è anche un'**app Android** per aprire le notizie direttamente, a tutto schermo, senza passare dalla plancia.
+
 ![La card in una plancia](assets/screenshot-giornali.jpg)
+
+## Novità: modalità vecchio giornale
+
+Con `style: oldpaper` le notizie diventano una pagina di giornale d'epoca: testata in caratteri gotici, notizia di apertura, riquadri in colonne con titoli in stili diversi e foto in seppia o in bianco e nero, con la retinatura della stampa. Toccando una notizia, il riassunto si apre come una pagina interna dello stesso giornale, con la foto, il testo su due colonne e, per le notizie tradotte, l'originale sotto.
+
+![La modalità vecchio giornale con il riassunto di una notizia aperto](assets/screenshot-oldpaper-riassunto.jpg)
+
+Si attiva dall'ingranaggio della card, alla voce **Aspetto**. Tutte le opzioni sono in [Vecchio giornale](#vecchio-giornale).
 
 ## Cosa fa
 
@@ -14,11 +24,18 @@ Card per le plance di Home Assistant che mostra le notizie di più feed RSS come
 - **Gestione fonti** dalla card: aggiungi, modifica, verifica o elimina i feed, oppure importali da un file OPML o da una **pagina web**. Basta l'indirizzo di un elenco come `https://rssly.io/feeds` o del sito di un giornale: il server trova i feed, anche nelle sottopagine, e ti fa scegliere quali aggiungere.
 - **Blocca notizie**: tieni premuta una notizia per nascondere tutte quelle che vengono dallo stesso percorso del sito.
 - **Larghezza e altezza automatiche**: la card può occupare tutta la pagina e riempire lo spazio in verticale.
+- **App Android** per aprire le notizie direttamente, a tutto schermo. Vedi [App Android](#app-android-accesso-diretto-alle-notizie).
 - **Modalità vecchio giornale** (`style: oldpaper`): le notizie impaginate come una pagina di giornale d'epoca, con testata in caratteri gotici, riquadri e foto in seppia o in bianco e nero. Anche il riassunto si apre nello stesso stile. Vedi [Vecchio giornale](#vecchio-giornale).
 
-## App Android
+## App Android: accesso diretto alle notizie
 
-Nella cartella [`android/`](android/) c'è l'app **RSS Paper** per Android: mostra la card a tutto schermo, con le stesse impostazioni che ha in Home Assistant. Si accede con indirizzo, utente e password di Home Assistant; se cambi la card in Home Assistant, l'app si aggiorna da sola. L'APK pronto è [`android/dist/RSSPaper.apk`](android/dist/RSSPaper.apk). Istruzioni in [android/README.md](android/README.md).
+**RSS Paper** per Android apre le notizie direttamente, a tutto schermo, senza passare dalla plancia di Home Assistant. È comoda anche su un tablet lasciato acceso come giornale da tavolo.
+
+- **Accesso una volta sola**: indirizzo, utente e password di Home Assistant restano salvati sul telefono.
+- **Stesse impostazioni della card**: l'app usa la card della plancia, con la sua configurazione. Se la cambi in Home Assistant, l'app si aggiorna da sola, senza reinstallarla. Gli utenti che non sono amministratori possono scegliere lo stile (moderno o vecchio giornale) solo sul proprio telefono.
+- **Stesso aspetto e stesse funzioni**: vecchio giornale, riassunti, traduzioni e filtri, come nella plancia.
+
+**Scarica l'APK:** [`android/dist/RSSPaper.apk`](https://raw.githubusercontent.com/LabirintoDigitale/RSS-homepaper/main/android/dist/RSSPaper.apk) (Android 7.0 o più recente). Istruzioni, menu e compilazione in [android/README.md](android/README.md).
 
 ## Cosa serve
 
