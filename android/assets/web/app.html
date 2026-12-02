@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RSS Paper</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="root"></div>
+
+<div id="status" class="status" role="status">
+  <div class="status-box">
+    <div class="status-title">RSS Paper</div>
+    <p id="status-text">Collegamento a Home Assistant…</p>
+    <div id="status-code" class="status-code" hidden>
+      <label for="mfa-code">Codice di verifica in due passaggi</label>
+      <input id="mfa-code" inputmode="numeric" autocomplete="one-time-code">
+      <button id="mfa-ok" type="button">Conferma</button>
+    </div>
+    <div id="status-actions" class="status-actions" hidden>
+      <button id="btn-retry" type="button">Riprova</button>
+      <button id="btn-setup" type="button" class="secondary">Cambia accesso</button>
+    </div>
+  </div>
+</div>
+
+<button id="menu-btn" class="menu-btn" type="button" aria-label="Menu" aria-haspopup="true" aria-expanded="false">⋮</button>
+<div id="menu" class="menu" hidden>
+  <button type="button" data-act="reload">Ricarica</button>
+  <button type="button" data-act="pick" id="menu-pick" hidden>Scegli la card…</button>
+  <label class="menu-check"><input type="checkbox" id="keep-on"> Schermo sempre acceso</label>
+  <button type="button" data-act="logout">Esci e cambia accesso</button>
+  <div class="menu-info" id="menu-info"></div>
+</div>
+<div id="picker" class="picker" hidden>
+  <div class="picker-box">
+    <div class="picker-title">Quale card mostrare?</div>
+    <div id="picker-list"></div>
+    <button type="button" id="picker-close" class="secondary">Chiudi</button>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

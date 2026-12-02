@@ -16,6 +16,10 @@ Card per le plance di Home Assistant che mostra le notizie di più feed RSS come
 - **Larghezza e altezza automatiche**: la card può occupare tutta la pagina e riempire lo spazio in verticale.
 - **Modalità vecchio giornale** (`style: oldpaper`): le notizie impaginate come una pagina di giornale d'epoca, con testata in caratteri gotici, riquadri e foto in seppia o in bianco e nero. Anche il riassunto si apre nello stesso stile. Vedi [Vecchio giornale](#vecchio-giornale).
 
+## App Android
+
+Nella cartella [`android/`](android/) c'è l'app **RSS Paper** per Android: mostra la card a tutto schermo, con le stesse impostazioni che ha in Home Assistant. Si accede con indirizzo, utente e password di Home Assistant; se cambi la card in Home Assistant, l'app si aggiorna da sola. L'APK pronto è in [`android/dist/`](android/dist/). Istruzioni in [android/README.md](android/README.md).
+
 ## Cosa serve
 
 La card mostra le notizie, ma a raccoglierle è un **server web con PHP** (il "news-aggregator"). Il server legge i feed, prepara i riassunti e le traduzioni e gestisce l'elenco delle fonti. Il codice è nella cartella [`server/`](server/).
