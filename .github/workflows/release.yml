@@ -1,0 +1,61 @@
+name: Release
+
+# Crea la release su GitHub (e il suo tag) per la versione della card scritta in
+# rss-news-paper.js (CARD_VERSION), quando arriva su main e non ha ancora una
+# release. HACS mostra il numero di versione solo se c'è una release: così basta
+# alzare CARD_VERSION e fare il push su main.
+#
+# Note della release: .github/release-notes/v<versione>.md se esiste,
+# altrimenti l'elenco dei commit generato da GitHub.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - rss-news-paper.js
+      - .github/release-notes/**
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Leggi la versione della card
+        id: version
+        run: |
+          version=$(grep -oP "^const CARD_VERSION = 'v\K[0-9]+\.[0-9]+\.[0-9]+" rss-news-paper.js || true)
+          if [ -z "$version" ]; then
+            echo "::error::CARD_VERSION non trovata in rss-news-paper.js"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Versione della card: $version"
+
+      - name: Crea la release se manca
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION ha già la sua release"
+            exit 0
+          fi
+          notes=".github/release-notes/v$VERSION.md"
+          if [ -s "$notes" ]; then
+            gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file "$notes" --latest
+          else
+            gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes --latest
+          fi
