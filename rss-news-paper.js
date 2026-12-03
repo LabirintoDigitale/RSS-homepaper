@@ -7,7 +7,7 @@
 // Bump this on every change you send me / every time you copy a new file to
 // the server. Shown at the top of the card so you can verify at a glance
 // which build is actually loaded, without opening dev tools.
-const CARD_VERSION = 'v1.34.0 · build 2026-12-03-03';
+const CARD_VERSION = 'v1.34.1 · build 2026-12-03-04';
 
 // ─── Defaults per il tuo setup (RSS server) ────────────────────────────────
 // Se l'utente non imposta questi valori nella card, vengono usati questi.
@@ -1691,7 +1691,11 @@ class RssNewsCard extends HTMLElement {
       .then((data) => {
         this._stopFullProgress();
         if (this._fullOverlay !== ov) return;
-        if (!data.full || !Array.isArray(data.sections)) throw new Error(t.full_old_server || 'serve summarize.php 1.13.0 o più recente sul server');
+        if (!data.full || !Array.isArray(data.sections)) {
+          // Server più vecchio: ignora full=1 e manda il riassunto. Si dice quale versione ha risposto.
+          const v = [data.version ? 'v' + data.version : '', data.build || ''].filter(Boolean).join(' · ');
+          throw new Error(`serve summarize.php 1.13.0 o più recente sul server${v ? ` (ora risponde summarize.php ${v})` : ''}`);
+        }
         let showOrig = false;
         const langBtn = ov.querySelector('.rss-full-lang');
         const paint = () => {
