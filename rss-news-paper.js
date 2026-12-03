@@ -7,7 +7,7 @@
 // Bump this on every change you send me / every time you copy a new file to
 // the server. Shown at the top of the card so you can verify at a glance
 // which build is actually loaded, without opening dev tools.
-const CARD_VERSION = 'v1.33.0 · build 2026-12-03-01';
+const CARD_VERSION = 'v1.33.1 · build 2026-12-03-02';
 
 // ─── Defaults per il tuo setup (RSS server) ────────────────────────────────
 // Se l'utente non imposta questi valori nella card, vengono usati questi.
@@ -1416,13 +1416,14 @@ class RssNewsCard extends HTMLElement {
     style.id = 'rss-summary-modal-style';
     style.textContent = `
       .rss-sum-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px;}
-      .rss-sum-box{background:var(--card-background-color,#1c1c1c);color:var(--primary-text-color,#fff);border-radius:14px;max-width:520px;width:100%;max-height:86vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,0.5);overflow:hidden;}
+      .rss-sum-box{background:var(--card-background-color,#1c1c1c);color:var(--primary-text-color,#fff);border-radius:14px;max-width:520px;width:100%;max-height:86vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,0.5);overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}
       .rss-sum-head{padding:16px 18px 6px;flex-shrink:0;}
+      /* Scorre tutto il popup (titolo, foto e testo), non solo il testo: i bottoni restano fermi in fondo. */
       .rss-sum-meta{font-size:11px;color:var(--secondary-text-color,#aaa);display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;}
       .rss-sum-title{font-size:17px;font-weight:700;line-height:1.35;word-break:break-word;}
       .rss-sum-place{font-weight:600;opacity:0.75;white-space:nowrap;}
       .rss-sum-pub{font-style:italic;font-weight:400;opacity:0.75;}
-      .rss-sum-body{padding:8px 18px 14px;overflow-y:auto;-webkit-overflow-scrolling:touch;font-size:14px;line-height:1.5;flex:1;min-height:60px;}
+      .rss-sum-body{padding:8px 18px 14px;font-size:14px;line-height:1.5;flex:1 0 auto;min-height:60px;}
       .rss-sum-list{margin:6px 0 0;padding-left:18px;}
       .rss-sum-list li{margin-bottom:9px;}
       .rss-sum-box:has(.rss-sum-sec){max-width:680px;}
@@ -1457,7 +1458,7 @@ class RssNewsCard extends HTMLElement {
       .rss-sum-fallback-desc{color:var(--secondary-text-color,#aaa);}
       .rss-sum-spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--divider-color,#555);border-top-color:var(--primary-color,#03a9f4);border-radius:50%;animation:rss-sum-spin .8s linear infinite;vertical-align:-2px;margin-right:8px;}
       @keyframes rss-sum-spin{to{transform:rotate(360deg);}}
-      .rss-sum-actions{display:flex;gap:10px;justify-content:flex-end;padding:12px 18px 16px;border-top:1px solid var(--divider-color,rgba(255,255,255,0.12));flex-shrink:0;}
+      .rss-sum-actions{display:flex;gap:10px;justify-content:flex-end;padding:12px 18px 16px;border-top:1px solid var(--divider-color,rgba(255,255,255,0.12));flex-shrink:0;position:sticky;bottom:0;z-index:2;margin-top:auto;background:var(--card-background-color,#1c1c1c);}
       .rss-sum-btn{border:none;border-radius:8px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;}
       .rss-sum-btn-secondary{background:transparent;color:var(--secondary-text-color,#aaa);}
       .rss-sum-btn-secondary:hover{background:var(--secondary-background-color,rgba(255,255,255,0.08));}
