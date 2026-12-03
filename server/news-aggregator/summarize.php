@@ -50,6 +50,9 @@ declare(strict_types=1);
 //                                      traduzione non insiste se il servizio è giù
 //   1.3.0  (build 2026-09-28-05)      rilevamento della codifica dai byte
 //                                      (niente più "Ã¨" al posto di "è")
+//   1.12.0 (build 2026-12-03-01)      riassunto A SEZIONI (1-3 frasi per ogni titoletto dell'articolo) e TUTTE le immagini
+//                                      dell'articolo con le didascalie, al loro posto nel testo ("sections" nella risposta);
+//                                      si traducono anche titoletti e didascalie
 //   1.11.0 (build 2026-10-21-06)      più servizi di traduzione in ORDINE (es. traduttore, poi Ollama, poi Google): le statistiche del
 //                                      popup mostrano tutta la catena ("chain")
 //   1.10.0 (build 2026-10-21-04)      traduzione anche con un traduttore locale "POST /translate" (LibreTranslate o compatibile),
@@ -77,8 +80,8 @@ declare(strict_types=1);
 //   1.3.1  (build 2026-09-28-06)      versione e intestazione X-App-Version;
 //                                      con debug=1 mostra quale codifica ha
 //                                      rilevato; scarta anche <?xml encoding=...>
-const SUMMARIZE_VERSION = '1.11.0';
-const SUMMARIZE_BUILD   = '2026-10-21-06';
+const SUMMARIZE_VERSION = '1.12.0';
+const SUMMARIZE_BUILD   = '2026-12-03-01';
 const SUMMARIZE_CHROME  = '151';     // versione di Chrome dichiarata ai siti (luglio 2026): da aggiornare ogni tanto
 
 const SUMMARIZE_CACHE_TTL   = 3 * 86400;   // un riassunto resta valido 3 giorni
@@ -585,11 +588,7 @@ function extract_paragraphs(DOMDocument $dom): array {
             }
             if ($skip) continue;
             $t = trim((string) preg_replace('/\s+/u', ' ', $p->textContent));
-            $len = mb_strlen($t);
-            $endsSentence = (bool) preg_match('/[.!?»"”…]$/u', $t);
-            if (!($len >= 60 || ($len >= 30 && $endsSentence))) continue;
-            if (preg_match(BOILERPLATE_RE, $t)) continue;
-            if (preg_match('/\b(cookie|privacy policy|informativa|javascript)\b/iu', $t)) continue;
+            if (!para_text_ok($t)) continue;
             if (isset($seen[$t])) continue;
             $seen[$t] = true;
             $out[] = $t;
@@ -625,6 +624,265 @@ function extract_paragraphs(DOMDocument $dom): array {
     return [$out, 'body (testo grezzo)'];
 }
 
+function para_text_ok(string $t): bool {
+    $len = mb_strlen($t);
+    $endsSentence = (bool) preg_match('/[.!?»"”…]$/u', $t);
+    if (!($len >= 60 || ($len >= 30 && $endsSentence))) return false;
+    if (preg_match(BOILERPLATE_RE, $t)) return false;
+    if (preg_match('/\b(cookie|privacy policy|informativa|javascript)\b/iu', $t)) return false;
+    return true;
+}
+
+// ─── Struttura dell'articolo: sezioni (titoletti) e immagini ────────────────
+// Oltre al testo, l'articolo si rilegge in ordine per sapere DOVE stanno i
+// titoletti (h2/h3/h4) e le immagini: così un articolo a sezioni ("i 5 migliori
+// fumetti", una guida a passi...) si riassume sezione per sezione, e ogni
+// immagine compare nel riassunto vicino al testo che accompagnava.
+// Immagini scartate: loghi, avatar, icone, pixel di tracciamento, pubblicità,
+// immagini piccole (larghezza < 120 o altezza < 80 dichiarate nella pagina).
+const IMG_SKIP_RE = '/(^|[\/_.\-\s])(logos?|avatars?|icons?|sprites?|emoji|badges?|pixel|spacer|placeholder|blank|loader|loading|gravatar|authors?|profile|tracking|share|social|newsletter|banner|advert|ads?)([\/_.\-\s]|$)/i';
+// Titoletti che non sono una sezione dell'articolo ma l'inizio di "correlati", commenti, ecc.
+const NOISE_HEADING_RE = '/^(related|read (more|next)|more from|you (may|might) (also )?like|recommended|trending|popular|latest|comments?|leggi anche|potrebbe interessarti|ti potrebbe interessare|correlati|articoli correlati|altri articoli|ultime notizie|commenti|newsletter|iscriviti|seguici|tags?|condividi|share)\b/iu';
+const SUMMARIZE_MAX_IMAGES = 24;
+
+// L'immagine migliore di un srcset: la più vicina a 1600 px di larghezza.
+function best_from_srcset(string $srcset): string {
+    $best = '';
+    $bestScore = -INF;
+    foreach (preg_split('/,\s+/', trim($srcset)) ?: [] as $cand) {
+        $parts = preg_split('/\s+/', trim($cand)) ?: [];
+        $u = rtrim((string) ($parts[0] ?? ''), ',');
+        if ($u === '') continue;
+        $d = (string) ($parts[1] ?? '');
+        $w = 1.0;
+        if (preg_match('/^([\d.]+)w$/i', $d, $m)) $w = (float) $m[1];
+        elseif (preg_match('/^([\d.]+)x$/i', $d, $m)) $w = (float) $m[1] * 800;
+        $score = $w <= 1600 ? $w : 1600 - ($w - 1600) / 10;
+        if ($score > $bestScore) { $bestScore = $score; $best = $u; }
+    }
+    return $best;
+}
+
+// Indirizzo vero di un <img>: le pagine "lazy" mettono quello vero in data-src,
+// data-srcset ecc. e in src un segnaposto; con <picture> conta anche <source>.
+function img_url_of(DOMElement $img): string {
+    $cands = [];
+    foreach (['data-srcset', 'data-lazy-srcset', 'srcset'] as $a) {
+        $v = trim($img->getAttribute($a));
+        if ($v !== '') $cands[] = best_from_srcset($v);
+    }
+    foreach (['data-src', 'data-lazy-src', 'data-original', 'data-img-url', 'data-full-src', 'data-hi-res-src', 'data-url'] as $a) {
+        $cands[] = trim($img->getAttribute($a));
+    }
+    // <picture>: il parser HTML di PHP non sa che <source> è un tag vuoto e ci mette dentro
+    // l'<img>, quindi si risale fino a <picture> e si guardano tutte le sue <source>.
+    for ($n = $img->parentNode, $d = 0; $n instanceof DOMElement && $d < 4; $n = $n->parentNode, $d++) {
+        $tn = strtolower($n->tagName);
+        if ($tn !== 'picture' && $tn !== 'source') break;
+        if ($tn !== 'picture') continue;
+        foreach ($n->getElementsByTagName('source') as $src) {
+            $v = trim($src->getAttribute('srcset') ?: $src->getAttribute('data-srcset'));
+            if ($v !== '') $cands[] = best_from_srcset($v);
+        }
+        break;
+    }
+    $cands[] = trim($img->getAttribute('src'));
+    foreach ($cands as $c) {
+        if ($c === '' || preg_match('/^(data|javascript|about|blob):/i', $c)) continue;
+        if (preg_match('/\.svg(\?|#|$)/i', $c)) continue;
+        return $c;
+    }
+    return '';
+}
+
+// Didascalia: la <figcaption> della <figure> che contiene l'immagine, altrimenti il testo alternativo.
+function img_caption(DOMElement $img): string {
+    $cut = fn(string $t) => mb_strlen($t) > 220 ? rtrim(mb_substr($t, 0, 219)) . '…' : $t;
+    for ($n = $img->parentNode, $d = 0; $n instanceof DOMElement && $d < 6; $n = $n->parentNode, $d++) {
+        if (strtolower($n->tagName) !== 'figure') continue;
+        foreach ($n->getElementsByTagName('figcaption') as $fc) {
+            $t = trim((string) preg_replace('/\s+/u', ' ', $fc->textContent));
+            if ($t !== '') return $cut($t);
+        }
+        break;
+    }
+    $alt = trim((string) preg_replace('/\s+/u', ' ', $img->getAttribute('alt')));
+    return mb_strlen($alt) >= 8 ? $cut($alt) : '';
+}
+
+// Chiave per riconoscere la stessa immagine in formati diversi (?w=800, -300x200.jpg).
+function img_key(string $u): string {
+    $u = strtolower((string) preg_replace('/[?#].*$/', '', $u));
+    $u = (string) preg_replace('#^https?://#', '', $u);
+    return (string) preg_replace('/-\d{2,4}x\d{2,4}(?=\.\w{3,4}$)/', '', $u);
+}
+
+// Rilegge la pagina e ritorna, nell'ordine in cui compaiono nel contenitore
+// dell'articolo: ['h', titoletto, rumore?], ['p', paragrafo], ['img', url, didascalia].
+function article_blocks(string $html, string $containerQuery, string $baseUrl): array {
+    libxml_use_internal_errors(true);
+    $dom = new DOMDocument();
+    $dom->loadHTML('<?xml encoding="UTF-8">' . $html, LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET);
+    libxml_clear_errors();
+    $xp = new DOMXPath($dom);
+    foreach (['script', 'style', 'iframe', 'nav', 'aside', 'footer', 'header', 'svg', 'button', 'select', 'textarea'] as $tag) {
+        foreach (iterator_to_array($dom->getElementsByTagName($tag)) as $n) {
+            if ($n->parentNode) $n->parentNode->removeChild($n);
+        }
+    }
+    foreach (iterator_to_array($dom->getElementsByTagName('br')) as $br) {
+        if ($br->parentNode) $br->parentNode->replaceChild($dom->createTextNode("\n"), $br);
+    }
+    // Lo stesso contenitore scelto per il testo (extract_paragraphs): tra quelli che rispondono
+    // alla stessa ricerca, quello con più testo nei paragrafi.
+    $q = trim((string) preg_replace('/\s*\(.*\)$/', '', $containerQuery));
+    if ($q === '' || strpos($q, '/') !== 0) $q = '//body';
+    $nodes = @$xp->query($q);
+    $container = null;
+    $bestLen = -1;
+    foreach ($nodes ?: [] as $node) {
+        $len = 0;
+        foreach ($xp->query('.//p', $node) as $p) $len += mb_strlen(trim($p->textContent));
+        if ($len > $bestLen) { $bestLen = $len; $container = $node; }
+    }
+    if (!$container) return [];
+
+    $blocks = [];
+    $seenImg = [];
+    $seenPara = [];
+    $nImg = 0;
+    $addImg = function (DOMElement $im) use (&$blocks, &$seenImg, &$nImg, $baseUrl): void {
+        if ($nImg >= SUMMARIZE_MAX_IMAGES) return;
+        $w = (int) $im->getAttribute('width');
+        $h = (int) $im->getAttribute('height');
+        if (($w > 0 && $w < 120) || ($h > 0 && $h < 80)) return;
+        $u = img_url_of($im);
+        if ($u === '') return;
+        $u = absolutize_url($baseUrl, $u);
+        if (!preg_match('#^https?://#i', $u)) return;
+        $sig = (string) parse_url($u, PHP_URL_PATH) . ' ' . $im->getAttribute('class') . ' ' . $im->getAttribute('id');
+        if (preg_match(IMG_SKIP_RE, $sig)) return;
+        $key = img_key($u);
+        if (isset($seenImg[$key])) return;
+        $seenImg[$key] = true;
+        $nImg++;
+        $blocks[] = ['img', $u, img_caption($im)];
+    };
+    $walk = function (DOMNode $node, int $depth) use (&$walk, &$blocks, &$seenPara, $addImg): void {
+        foreach ($node->childNodes as $ch) {
+            if (!($ch instanceof DOMElement)) continue;
+            $tag = strtolower($ch->tagName);
+            $sig = trim($ch->getAttribute('class') . ' ' . $ch->getAttribute('id'));
+            if ($sig !== '' && preg_match(NOISE_CLASS_RE, $sig)) continue;
+            if ($tag === 'figcaption') continue;                 // le didascalie si prendono con l'immagine
+            if ($tag === 'h2' || $tag === 'h3' || $tag === 'h4') {
+                $t = trim((string) preg_replace('/\s+/u', ' ', $ch->textContent));
+                if ($t !== '' && mb_strlen($t) <= 160) $blocks[] = ['h', $t, (bool) preg_match(NOISE_HEADING_RE, $t)];
+                continue;
+            }
+            if ($tag === 'p') {
+                foreach ($ch->getElementsByTagName('img') as $im) $addImg($im);   // WordPress: immagini dentro i <p>
+                $t = trim((string) preg_replace('/\s+/u', ' ', $ch->textContent));
+                if (para_text_ok($t) && !isset($seenPara[$t])) { $seenPara[$t] = true; $blocks[] = ['p', $t]; }
+                continue;
+            }
+            if ($tag === 'img') { $addImg($ch); continue; }
+            if ($depth < 60) $walk($ch, $depth + 1);
+        }
+    };
+    $walk($container, 0);
+    return $blocks;
+}
+
+// Dai blocchi alle sezioni: ogni titoletto apre una sezione. Titoletti di fila
+// senza testo in mezzo si uniscono ("5 · 1951"); le immagini di una sezione
+// senza testo passano alla sezione dopo. Le sezioni "rumore" (correlati,
+// commenti...) si scartano. 'pi' = quanti paragrafi della sezione precedono l'immagine.
+function build_sections(array $blocks): array {
+    $secs = [['title' => '', 'paras' => [], 'images' => [], 'skip' => false]];
+    foreach ($blocks as $b) {
+        $c = count($secs) - 1;
+        if ($b[0] === 'h') $secs[] = ['title' => $b[1], 'paras' => [], 'images' => [], 'skip' => $b[2]];
+        elseif ($b[0] === 'p') $secs[$c]['paras'][] = $b[1];
+        else $secs[$c]['images'][] = ['src' => $b[1], 'caption' => $b[2], 'pi' => count($secs[$c]['paras'])];
+    }
+    $out = [];
+    $carryTitle = '';
+    $carryImgs = [];
+    foreach ($secs as $s) {
+        if ($s['skip']) { $carryTitle = ''; $carryImgs = []; continue; }
+        if (!$s['paras']) {
+            if ($s['title'] !== '') $carryTitle = $carryTitle !== '' ? $carryTitle . ' · ' . $s['title'] : $s['title'];
+            foreach ($s['images'] as $im) { $im['pi'] = 0; $carryImgs[] = $im; }
+            continue;
+        }
+        if ($carryTitle !== '') $s['title'] = $s['title'] !== '' ? $carryTitle . ' · ' . $s['title'] : $carryTitle;
+        if ($carryImgs) $s['images'] = array_merge($carryImgs, $s['images']);
+        $carryTitle = '';
+        $carryImgs = [];
+        $out[] = $s;
+    }
+    if ($carryImgs) $out[] = ['title' => $carryTitle, 'paras' => [], 'images' => $carryImgs, 'skip' => false];
+    return $out;
+}
+
+// Posizione delle immagini nel riassunto: 'after' = quante frasi scelte vengono prima.
+function place_images(array $imgs, array $sentPara): array {
+    $out = [];
+    foreach ($imgs as $im) {
+        $after = 0;
+        foreach ($sentPara as $p) if ($p < $im['pi']) $after++;
+        $out[] = ['src' => $im['src'], 'caption' => $im['caption'], 'after' => $after];
+    }
+    return $out;
+}
+
+// Riassunto per sezioni. Con almeno due sezioni con titoletto: 1-3 frasi per
+// sezione (secondo quanto è lunga), con le parole chiave dell'intero articolo.
+// Altrimenti: un riassunto unico come prima, con le immagini al loro posto.
+// Ritorna [sezioni, lingua, debug]; sezioni = [['title', 'sentences', 'images' => [['src','caption','after']]]].
+function summarize_sections(array $secs): array {
+    $allParas = [];
+    foreach ($secs as $s) foreach ($s['paras'] as $p) $allParas[] = $p;
+    if (mb_strlen(implode(' ', $allParas)) < 200) return [[], 'other', []];
+    [$globalSent, $lang, $gdbg, $gPidx] = summarize_text(array_slice($allParas, 0, 80));
+    if (!$globalSent) return [[], $lang, $gdbg];
+    $freq = $gdbg['_freq'] ?? null;
+    unset($gdbg['_freq']);
+
+    $titled = 0;
+    foreach ($secs as $s) if ($s['title'] !== '' && $s['paras']) $titled++;
+
+    if ($titled >= 2) {
+        $out = [];
+        $total = 0;
+        foreach (array_slice($secs, 0, 24) as $s) {
+            $sent = [];
+            $pidx = [];
+            if ($s['paras'] && $total < 30) {
+                $chars = mb_strlen(implode(' ', $s['paras']));
+                $k = $chars < 350 ? 1 : ($chars < 1200 ? 2 : 3);
+                if ($titled > 6) $k = min($k, $chars < 900 ? 1 : 2);
+                if ($titled > 10) $k = 1;
+                [$sent, , , $pidx] = summarize_text($s['paras'], ['k' => $k, 'max_chars' => 340 * $k, 'freq' => $freq, 'lang' => $lang]);
+                $total += count($sent);
+            }
+            if (!$sent && !$s['images']) continue;
+            $out[] = ['title' => $s['title'], 'sentences' => $sent, 'images' => place_images($s['images'], $pidx)];
+        }
+        return [$out, $lang, $gdbg + ['mode' => 'sezioni', 'sections' => count($out)]];
+    }
+
+    // Senza titoletti: immagini numerate sui paragrafi dell'intero articolo.
+    $imgs = [];
+    $offset = 0;
+    foreach ($secs as $s) {
+        foreach ($s['images'] as $im) { $im['pi'] += $offset; $imgs[] = $im; }
+        $offset += count($s['paras']);
+    }
+    return [[['title' => '', 'sentences' => $globalSent, 'images' => place_images($imgs, $gPidx)]], $lang, $gdbg + ['mode' => 'unico']];
+}
+
 // ─── Riassunto estrattivo ───────────────────────────────────────────────────
 const STOP_IT = 'a ad al allo alla alle agli ai anche ancora avere aveva che chi ci cioè come con contro cui da dal dallo dalla dalle dai degli dei del dello della delle di dopo dove due e è ed era erano essere fa fra gli ha hanno ho i il in io la le lei li lo loro lui ma mi mia mio molto ne nei nel nella nelle nello no noi non nostro o ogni per perché più poi può quale quali quando quanto quella quelle quelli quello questa queste questi questo se sé sei senza si sia siamo sono sta su sua sue sui sul sulla sulle suo suoi tra tre tu tua tuo tutti tutto un una uno vi voi già così dopo dove oggi ieri sarà sarebbe stato stata stati state essere stesso dice detto fatto';
 const STOP_EN = 'a about after again all also am an and any are as at be because been before being but by can could did do does doing down for from had has have he her here him his how i if in into is it its just me more most my no nor not of off on once only or other our out over own said say says she should so some such than that the their them then there these they this those through to too under until up us very was we were what when where which while who why will with would you your after before during said told according mr mrs';
@@ -658,20 +916,23 @@ function split_sentences(string $paragraph): array {
     return array_map(fn($s) => trim(str_replace("\u{2024}", '.', $s)), $parts);
 }
 
-// Ritorna [frasi scelte, lingua stimata 'it'|'en'|'other', dettagli debug].
-function summarize_text(array $paragraphs): array {
+// Ritorna [frasi scelte, lingua stimata 'it'|'en'|'other', dettagli debug, paragrafo di ogni frase scelta].
+// $opt: 'k' quante frasi, 'max_chars' tetto di caratteri, 'freq' parole chiave già calcolate sull'intero
+// articolo (per riassumere una sezione con il peso giusto delle parole), 'lang' lingua già stimata.
+function summarize_text(array $paragraphs, array $opt = []): array {
     $stopIt = array_flip(explode(' ', STOP_IT));
     $stopEn = array_flip(explode(' ', STOP_EN));
 
     $sentences = [];
-    foreach ($paragraphs as $para) {
+    $sentPara = [];
+    foreach (array_values($paragraphs) as $pi => $para) {
         foreach (split_sentences($para) as $s) {
             $len = mb_strlen($s);
-            if ($len >= 30 && $len <= 420) $sentences[] = $s;
+            if ($len >= 30 && $len <= 420) { $sentences[] = $s; $sentPara[] = $pi; }
         }
     }
     $n = count($sentences);
-    if ($n === 0) return [[], 'other', []];
+    if ($n === 0) return [[], $opt['lang'] ?? 'other', [], []];
 
     // Lingua: quale lista di stopword compare di più nel testo.
     $it = $en = $tot = 0;
@@ -680,7 +941,9 @@ function summarize_text(array $paragraphs): array {
         if (isset($stopIt[$t])) $it++;
         if (isset($stopEn[$t])) $en++;
     }
-    if (function_exists('tc_text_lang')) {
+    if (isset($opt['lang'])) {
+        $lang = $opt['lang'];
+    } elseif (function_exists('tc_text_lang')) {
         // Elenco del modulo di traduzione: distingue le parole SOLO italiane da quelle condivise con
         // spagnolo, portoghese, catalano o francese (la, le, con, del, una, al...). Prima, con un elenco
         // unico, un articolo in spagnolo o portoghese risultava "italiano" e non veniva tradotto.
@@ -702,6 +965,11 @@ function summarize_text(array $paragraphs): array {
         $sentStems[$i] = $stems;
         foreach ($stems as $st) $freq[$st] = ($freq[$st] ?? 0) + 1;
     }
+    $localFreq = $freq;
+    if (isset($opt['freq']) && is_array($opt['freq'])) {
+        // Sezione: pesi dall'intero articolo, più quelli della sezione stessa.
+        foreach ($freq as $st => $c) $freq[$st] = $c + ($opt['freq'][$st] ?? 0) / 4;
+    }
 
     $scores = [];
     foreach ($sentences as $i => $s) {
@@ -718,7 +986,8 @@ function summarize_text(array $paragraphs): array {
         $scores[$i] = $sc;
     }
 
-    $k = $n <= 3 ? $n : ($n <= 12 ? 3 : ($n <= 30 ? 4 : 5));
+    $k = isset($opt['k']) ? min($n, max(1, (int) $opt['k'])) : ($n <= 3 ? $n : ($n <= 12 ? 3 : ($n <= 30 ? 4 : 5)));
+    $maxChars = (int) ($opt['max_chars'] ?? 900);
     $chosen = [0]; // il primo periodo c'è sempre
     $order = array_keys($scores);
     usort($order, fn($a, $b) => $scores[$b] <=> $scores[$a]);
@@ -726,7 +995,7 @@ function summarize_text(array $paragraphs): array {
     foreach ($order as $i) {
         if (count($chosen) >= $k) break;
         if (in_array($i, $chosen, true) || $scores[$i] <= 0) continue;
-        if ($chars + mb_strlen($sentences[$i]) > 900) continue;
+        if ($chars + mb_strlen($sentences[$i]) > $maxChars) continue;
         // Scarta frasi troppo simili a una già scelta.
         $dup = false;
         foreach ($chosen as $c) {
@@ -751,7 +1020,8 @@ function summarize_text(array $paragraphs): array {
         }
         $out[] = $s;
     }
-    return [$out, $lang, ['sentences_total' => $n, 'chosen_idx' => $chosen, 'top_terms' => array_slice(array_keys((function ($f) { arsort($f); return $f; })($freq)), 0, 8)]];
+    return [$out, $lang, ['sentences_total' => $n, 'chosen_idx' => $chosen, 'top_terms' => array_slice(array_keys((function ($f) { arsort($f); return $f; })($freq)), 0, 8), '_freq' => $localFreq],
+            array_map(fn($i) => $sentPara[$i], $chosen)];
 }
 
 // ─── Luogo di cui parla l'articolo ──────────────────────────────────────────
@@ -849,11 +1119,32 @@ try {
     $source = 'article';
     $partial = false;
     $sentences = [];
+    $sections = [];
     $lang = 'other';
     $dbg = [];
 
     if (mb_strlen($text) >= 200) {
-        [$sentences, $lang, $dbg] = summarize_text(array_slice($paragraphs, 0, 60));
+        // Prima la lettura "a sezioni" con le immagini; se trova molto meno testo della lettura
+        // normale (pagina strana), si torna al riassunto di sempre, senza immagini.
+        try {
+            $rawSecs = build_sections(article_blocks($html, $containerUsed, $finalUrl));
+            $secChars = 0;
+            foreach ($rawSecs as $rs) $secChars += mb_strlen(implode(' ', $rs['paras']));
+            if ($secChars >= 200 && $secChars >= 0.5 * mb_strlen($text)) {
+                [$sections, $lang, $dbg] = summarize_sections($rawSecs);
+                foreach ($sections as $sec) foreach ($sec['sentences'] as $x) $sentences[] = $x;
+            }
+        } catch (\Throwable $e) {
+            $sections = [];
+            $sentences = [];
+            $dbg = ['sections_error' => $e->getMessage()];
+        }
+        if (!$sentences) {
+            [$sentences, $lang, $dbg2] = summarize_text(array_slice($paragraphs, 0, 60));
+            $dbg = $dbg2 + $dbg;
+            $sections = $sentences ? [['title' => '', 'sentences' => $sentences, 'images' => []]] : [];
+        }
+        unset($dbg['_freq']);
     }
     if (!$sentences) {
         // Poco/niente testo utilizzabile (pagina con paywall, consenso cookie,
@@ -864,6 +1155,7 @@ try {
             $source = 'meta';
             $partial = true;
             $sentences = [mb_strlen($metaDesc) > 400 ? mb_substr($metaDesc, 0, 400) . '…' : $metaDesc];
+            $sections = [['title' => '', 'sentences' => $sentences, 'images' => []]];
             [, $lang] = summarize_text([$metaDesc . ' ' . $metaDesc]);
         }
     }
@@ -872,7 +1164,9 @@ try {
     }
 
     $T['summarize'] = microtime(true);
-    prog_stage('summarize', 'done', ['sentences' => count($sentences), 'source' => $source, 'lang' => $lang]);
+    $nImages = 0;
+    foreach ($sections as $sec) $nImages += count($sec['images']);
+    prog_stage('summarize', 'done', ['sentences' => count($sentences), 'source' => $source, 'lang' => $lang, 'sections' => count($sections), 'images' => $nImages]);
     prog_stage('place', 'running');
 
     // Luogo di cui si parla, dal testo ORIGINALE (prima della traduzione). Per articoli in italiano (comuni italiani e luoghi
@@ -896,17 +1190,38 @@ try {
     $forceTr = !empty($_GET['retry']); // "Riprova la traduzione" del popup: un tentativo anche in pausa
     $originalSentences = $sentences; // copia prima della traduzione
     if ($lang !== 'it') {
+        // Cosa tradurre, in ordine di importanza: le frasi del riassunto, poi i titoletti delle
+        // sezioni, poi le didascalie delle immagini (se il tempo finisce, restano in originale
+        // le ultime). Titoletti fatti solo di numeri ("1951") e crediti ("Image: Getty") no.
+        $jobs = [];
+        foreach ($sections as $si => $sec) foreach ($sec['sentences'] as $j => $x) $jobs[] = ['s', $si, $j, $x];
+        $wordy = fn(string $x) => preg_match_all('/\p{L}/u', $x) >= 4;
+        foreach ($sections as $si => $sec) if ($sec['title'] !== '' && $wordy($sec['title'])) $jobs[] = ['t', $si, 0, $sec['title']];
+        foreach ($sections as $si => $sec) foreach ($sec['images'] as $j => $im) {
+            $c = (string) $im['caption'];
+            if ($c !== '' && $wordy($c) && !preg_match('/^(images?|photos?|foto|credits?|source|fonte|courtesy|via|getty|shutterstock|ap photo|reuters)\b/iu', $c)) $jobs[] = ['c', $si, $j, $c];
+        }
         $plan = summ_plan();
         prog_stage('translate', 'running', ['provider' => $plan['provider'], 'fallback' => $plan['fallback'], 'chain' => $plan['chain'], 'model' => $plan['model'], 'endpoint' => $plan['endpoint'], 'threads' => $plan['threads'],
-                                            'limit_s' => $plan['limit_s'], 'total' => count($sentences), 'done' => 0, 'from' => $lang]);
-        foreach ($sentences as $i => $s) {
+                                            'limit_s' => $plan['limit_s'], 'total' => count($jobs), 'done' => 0, 'from' => $lang]);
+        foreach ($jobs as [$kind, $si, $j, $s]) {
             $GLOBALS['TC_LAST_CALL'] = null;
             $tcStart = microtime(true);
             $r = summ_translate($s, $forceTr);
             prog_translate_call((string) ($r['source'] ?? ''), (int) round((microtime(true) - $tcStart) * 1000), $r['error'], $GLOBALS['TC_LAST_CALL'] ?? null, mb_strlen($s));
             if ($r['error'] !== null) { $trErrors[] = $r['error']; if ($r['logworthy']) $trLog[] = $r['error']; continue; }
-            if ($r['lang'] !== null && $r['lang'] !== 'it' && $r['text'] !== $s) {
-                $sentences[$i] = $r['text'];
+            $changed = $r['lang'] !== null && $r['lang'] !== 'it' && $r['text'] !== $s;
+            if ($kind === 't') {
+                if ($changed) { $sections[$si]['title_original'] = $s; $sections[$si]['title'] = $r['text']; }
+                continue;
+            }
+            if ($kind === 'c') {
+                if ($changed) { $sections[$si]['images'][$j]['caption_original'] = $s; $sections[$si]['images'][$j]['caption'] = $r['text']; }
+                continue;
+            }
+            if ($changed) {
+                $sections[$si]['sentences_original'] ??= $sections[$si]['sentences'];
+                $sections[$si]['sentences'][$j] = $r['text'];
                 $translated = true;
                 // Con Ollama la lingua di partenza può essere "und" (non determinata): si tiene quella
                 // stimata dalla pagina e la card mostra solo "Originale", senza un nome sbagliato.
@@ -915,6 +1230,8 @@ try {
                 $lang = 'it';
             }
         }
+        $sentences = [];
+        foreach ($sections as $sec) foreach ($sec['sentences'] as $x) $sentences[] = $x;
         if ($trLog) summ_log_error($url, 'traduzione del riassunto fallita: ' . $trLog[0]);
         prog_stage('translate', 'done');
     } else {
@@ -932,6 +1249,8 @@ try {
         'partial'    => $partial,
         'cached'     => false,
         'title'      => $pageTitle,
+        // Il riassunto a sezioni con le immagini (card 1.33+); "sentences" resta per le card più vecchie.
+        'sections'   => array_values($sections),
     ];
     // Solo se almeno una frase è stata davvero tradotta: altrimenti le due
     // liste sarebbero identiche e la card mostrerebbe lo stesso testo due volte.

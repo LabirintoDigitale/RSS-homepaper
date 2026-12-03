@@ -7,7 +7,7 @@
 // Bump this on every change you send me / every time you copy a new file to
 // the server. Shown at the top of the card so you can verify at a glance
 // which build is actually loaded, without opening dev tools.
-const CARD_VERSION = 'v1.32.0 · build 2026-12-01-01';
+const CARD_VERSION = 'v1.33.0 · build 2026-12-03-01';
 
 // ─── Defaults per il tuo setup (RSS server) ────────────────────────────────
 // Se l'utente non imposta questi valori nella card, vengono usati questi.
@@ -1425,6 +1425,14 @@ class RssNewsCard extends HTMLElement {
       .rss-sum-body{padding:8px 18px 14px;overflow-y:auto;-webkit-overflow-scrolling:touch;font-size:14px;line-height:1.5;flex:1;min-height:60px;}
       .rss-sum-list{margin:6px 0 0;padding-left:18px;}
       .rss-sum-list li{margin-bottom:9px;}
+      .rss-sum-box:has(.rss-sum-sec){max-width:680px;}
+      .rss-sum-sec{margin:0 0 6px;}
+      .rss-sum-sec-title{font-size:15px;font-weight:700;line-height:1.3;margin:14px 0 6px;}
+      .rss-sum-sec:first-child .rss-sum-sec-title{margin-top:4px;}
+      .rss-sum-p{margin:0 0 9px;}
+      .rss-sum-fig{margin:6px 0 12px;}
+      .rss-sum-fig img{display:block;width:100%;height:auto;max-height:46vh;object-fit:contain;border-radius:8px;background:var(--secondary-background-color,rgba(127,127,127,0.12));}
+      .rss-sum-fig figcaption{font-size:11px;line-height:1.35;color:var(--secondary-text-color,#aaa);margin-top:4px;}
       .rss-sum-orig-title{margin-top:14px;padding-top:10px;border-top:1px dashed var(--divider-color,rgba(255,255,255,0.15));font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:var(--secondary-text-color,#aaa);}
       .rss-sum-list-orig{font-style:italic;font-size:13px;color:var(--secondary-text-color,#aaa);}
       .rss-sum-note{font-size:11px;color:var(--secondary-text-color,#aaa);opacity:0.85;margin-top:10px;}
@@ -1474,6 +1482,16 @@ class RssNewsCard extends HTMLElement {
       .rss-op .rss-sum-list li{margin-bottom:.55em;break-inside:avoid-column;}
       .rss-op .rss-sum-list:not(.rss-sum-list-orig) li:first-child::first-letter{font-family:var(--op-fat);font-size:3em;float:left;line-height:.8;padding:5px 6px 0 0;}
       .rss-op .rss-sum-orig-title{border-top:1px solid var(--op-ink);}
+      .rss-op .rss-sum-box:has(.rss-sum-sec){max-width:820px;}
+      .rss-op .rss-sum-sec-title{font-family:var(--op-fat);font-weight:400;font-size:clamp(18px,3.4vw,24px);line-height:1.1;text-align:center;border-top:1px solid var(--op-ink);border-bottom:1px solid var(--op-ink);padding:5px 0;margin:16px 0 10px;}
+      .rss-op .rss-sum-sec:first-child .rss-sum-sec-title{margin-top:4px;}
+      .rss-op .rss-sum-sec-body{columns:2 15em;column-gap:20px;column-rule:1px solid var(--op-ink);text-align:justify;hyphens:auto;}
+      .rss-op .rss-sum-p{margin:0 0 .55em;}
+      .rss-op .rss-sum-sec:first-child .rss-sum-p:first-of-type::first-letter{font-family:var(--op-fat);font-size:3em;float:left;line-height:.8;padding:5px 6px 0 0;}
+      .rss-op .rss-sum-fig{break-inside:avoid;margin:2px 0 10px;}
+      .rss-op .rss-sum-fig-wide{column-span:all;}
+      .rss-op .rss-sum-fig img{border-radius:0;max-height:40vh;object-fit:cover;background:none;}
+      .rss-op .rss-sum-fig figcaption{font-style:italic;text-align:center;color:var(--op-mute);font-size:12px;}
       .rss-op .rss-sum-actions{border-top:4px double var(--op-ink);justify-content:space-between;}
       .rss-op .rss-sum-btn{border-radius:0;border:1.5px solid var(--op-ink);font-family:var(--op-body);font-weight:400;text-transform:uppercase;letter-spacing:.12em;}
       .rss-op .rss-sum-btn-secondary{color:var(--op-ink);}
@@ -1507,8 +1525,10 @@ class RssNewsCard extends HTMLElement {
   _summaryBodyHtml(data, t) {
     const list = (arr, cls) => `<ul class="rss-sum-list${cls ? ' ' + cls : ''}">`
       + (arr || []).map(s => `<li>${this._escHtml(s)}</li>`).join('') + '</ul>';
-    // Prima il riassunto (tradotto, se l'articolo non era in italiano)...
-    let html = list(data.sentences);
+    // Prima il riassunto (tradotto, se l'articolo non era in italiano): a sezioni e con le
+    // immagini se il server le manda (summarize.php 1.12+), altrimenti come elenco di frasi...
+    const secs = this._summarySections(data);
+    let html = secs ? this._summarySectionsHtml(secs) : list(data.sentences);
     // ...poi, se c'è stata una traduzione, le stesse frasi nella lingua
     // originale. Con un server più vecchio che non le invia, la sezione
     // semplicemente non compare.
@@ -1536,6 +1556,45 @@ class RssNewsCard extends HTMLElement {
       + failBox
       + (srv ? `<div class="rss-sum-note" style="opacity:0.55;">summarize.php ${this._escHtml(srv)}</div>` : '')
       + this._summaryStatsHtml(data, t);
+  }
+
+  // Le sezioni del riassunto, se valgono la pena: più di una, oppure con titoletto o immagini.
+  _summarySections(data) {
+    const secs = Array.isArray(data && data.sections) ? data.sections.filter(s => s && typeof s === 'object') : [];
+    if (!secs.length) return null;
+    const rich = secs.length > 1 || secs.some(s => s.title || (Array.isArray(s.images) && s.images.length));
+    return rich ? secs : null;
+  }
+
+  // Stessa immagine in formati diversi (?w=800, -300x200.jpg): serve a non ripetere la foto già in testa al popup.
+  _imgKey(u) {
+    return String(u || '').toLowerCase().replace(/[?#].*$/, '').replace(/^https?:\/\//, '').replace(/-\d{2,4}x\d{2,4}(?=\.\w{3,4}$)/, '');
+  }
+
+  // Sezioni: titoletto, poi frasi e immagini nell'ordine dell'articolo ("after" = frasi che precedono l'immagine).
+  _summarySectionsHtml(secs) {
+    const esc = (x) => this._escHtml(x);
+    const oldPaper = this._isOldPaper();
+    const showImgs = !(oldPaper && this._config.oldpaper_photos === 'no');
+    const skip = this._summaryHeadImg ? this._imgKey(this._summaryHeadImg) : '';
+    const fig = (im) => {
+      const img = `<img src="${esc(im.src)}" alt="${esc(im.caption || '')}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="if(this.naturalWidth>2*this.naturalHeight)this.closest('figure').classList.add('rss-sum-fig-wide')" onerror="this.closest('figure').style.display='none'"/>`;
+      return `<figure class="rss-sum-fig">${oldPaper ? `<div class="rss-op-photo">${img}</div>` : img}`
+        + `${im.caption ? `<figcaption>${esc(im.caption)}</figcaption>` : ''}</figure>`;
+    };
+    return secs.map((s) => {
+      const sents = Array.isArray(s.sentences) ? s.sentences.filter(x => typeof x === 'string' && x) : [];
+      const imgs = showImgs && Array.isArray(s.images)
+        ? s.images.filter(im => im && /^https?:\/\//i.test(String(im.src || '')) && this._imgKey(im.src) !== skip)
+        : [];
+      let inner = '';
+      for (let i = 0; i <= sents.length; i++) {
+        for (const im of imgs) if (Math.min(Math.max(0, Number(im.after) || 0), sents.length) === i) inner += fig(im);
+        if (i < sents.length) inner += `<p class="rss-sum-p">${esc(sents[i])}</p>`;
+      }
+      if (!inner) return '';
+      return `<section class="rss-sum-sec">${s.title ? `<h3 class="rss-sum-sec-title">${esc(s.title)}</h3>` : ''}<div class="rss-sum-sec-body">${inner}</div></section>`;
+    }).join('');
   }
 
   // Se il riassunto non si può ottenere (sito che blocca, paywall, server non
@@ -1746,6 +1805,7 @@ class RssNewsCard extends HTMLElement {
     const opTop = oldPaper
       ? `<div class="rss-op-sum-top"><span class="rss-op-sum-mast">${this._escHtml(this._oldPaperMasthead())}</span><span>${this._escHtml(this._t().op.summary)}</span></div>`
       : '';
+    this._summaryHeadImg = opImg || '';
     const opPhoto = opImg
       ? `<div class="rss-op-photo rss-op-sum-photo"><img src="${this._escHtml(opImg)}" alt="" onerror="this.parentNode.style.display='none'"/></div>`
       : '';

@@ -18,7 +18,7 @@ Si attiva dall'ingranaggio della card, alla voce **Aspetto**. Tutte le opzioni s
 
 - **Più fonti in una card**: le notizie di tutti i feed in un'unica lista, con un colore per fonte.
 - **Filtri** per fonte e per argomento, ricordati anche quando chiudi e riapri l'app.
-- **Riassunto automatico**: tocchi una notizia e si apre un popup con le frasi principali dell'articolo, il luogo di cui parla e, se vuoi, i tempi di ogni fase. Da lì puoi aprire l'articolo completo.
+- **Riassunto automatico**: tocchi una notizia e si apre un popup con le frasi principali dell'articolo, il luogo di cui parla e, se vuoi, i tempi di ogni fase. Gli articoli divisi in sezioni (classifiche, guide, "i 5 migliori...") si riassumono sezione per sezione, con il loro titoletto, e tutte le immagini dell'articolo compaiono al loro posto con la didascalia. Da lì puoi aprire l'articolo completo. Serve `summarize.php` 1.12.0 o più recente sul server.
 - **Traduttore**: le notizie in lingua straniera arrivano tradotte in italiano (titolo e descrizione, con il testo originale sotto in corsivo), e lo stesso vale per i riassunti. Scegli tu l'ordine dei servizi: Google Traduttore, Ollama (sul tuo server) o un traduttore locale tipo LibreTranslate. Se il primo non risponde, si passa al successivo.
 - **Impostazioni dall'ingranaggio** ⚙️: si aprono direttamente dalla card, senza mettere la plancia in modifica (vedi sotto).
 - **Gestione fonti** dalla card: aggiungi, modifica, verifica o elimina i feed, oppure importali da un file OPML o da una **pagina web**. Basta l'indirizzo di un elenco come `https://rssly.io/feeds` o del sito di un giornale: il server trova i feed, anche nelle sottopagine, e ti fa scegliere quali aggiungere.
