@@ -24,6 +24,8 @@ declare(strict_types=1);
 //   GET summarize.php?token=...&url=https%3A%2F%2Fsito.it%2Farticolo
 //        [&refresh=1]  ignora la cache
 //        [&debug=1]    aggiunge dettagli sull'estrazione e i tempi di ogni fase
+//        [&full=1]     l'articolo intero invece del riassunto: { ok, full:true, sections:[{ title, paras:[...],
+//                      paras_original?, images:[{src, caption, after}] }], lang, translated, untranslated? }
 //   GET summarize.php?token=...&sample=1[&source=bbc][&debug=1]
 //        modalità di PROVA: prende da sola la prima notizia di news.json (o la
 //        prima della fonte indicata), senza dover copiare a mano un link. Serve
@@ -50,6 +52,8 @@ declare(strict_types=1);
 //                                      traduzione non insiste se il servizio è giù
 //   1.3.0  (build 2026-09-28-05)      rilevamento della codifica dai byte
 //                                      (niente più "Ã¨" al posto di "è")
+//   1.13.0 (build 2026-12-03-02)      full=1: l'articolo INTERO (tutti i paragrafi, titoletti e immagini, tradotti) per la
+//                                      pagina "articolo intero" della card; tempo di traduzione più lungo
 //   1.12.0 (build 2026-12-03-01)      riassunto A SEZIONI (1-3 frasi per ogni titoletto dell'articolo) e TUTTE le immagini
 //                                      dell'articolo con le didascalie, al loro posto nel testo ("sections" nella risposta);
 //                                      si traducono anche titoletti e didascalie
@@ -80,8 +84,8 @@ declare(strict_types=1);
 //   1.3.1  (build 2026-09-28-06)      versione e intestazione X-App-Version;
 //                                      con debug=1 mostra quale codifica ha
 //                                      rilevato; scarta anche <?xml encoding=...>
-const SUMMARIZE_VERSION = '1.12.0';
-const SUMMARIZE_BUILD   = '2026-12-03-01';
+const SUMMARIZE_VERSION = '1.13.0';
+const SUMMARIZE_BUILD   = '2026-12-03-02';
 const SUMMARIZE_CHROME  = '151';     // versione di Chrome dichiarata ai siti (luglio 2026): da aggiornare ogni tanto
 
 const SUMMARIZE_CACHE_TTL   = 3 * 86400;   // un riassunto resta valido 3 giorni
@@ -294,7 +298,10 @@ if (!isset(allowed_urls()[$url])) {
 
 // ─── Cache su disco ─────────────────────────────────────────────────────────
 $CACHE_DIR = __DIR__ . '/cache/summaries';
-$cacheFile = $CACHE_DIR . '/' . sha1(SUMMARIZE_BUILD . '|' . $url) . '.json';
+// full=1: l'articolo INTERO (tutti i paragrafi, titoletti e immagini, tradotti) per la pagina "articolo intero" della card.
+$FULL = !empty($_GET['full']);
+if ($FULL) set_time_limit(150);
+$cacheFile = $CACHE_DIR . '/' . sha1(SUMMARIZE_BUILD . '|' . ($FULL ? 'full|' : '') . $url) . '.json';
 $refresh = !empty($_GET['refresh']);
 $debug = !empty($_GET['debug']);
 
@@ -1059,8 +1066,11 @@ function summ_plan(): array {
         'model'    => $usesOllama ? (($o['model'] ?? '') ?: null) : null,
         'endpoint' => $usesLibre && !empty($l['host']) ? $l['host'] . ':' . (int) ($l['port'] ?? 0) : null,   // traduttore locale
         'threads'  => $usesOllama ? (int) ($o['threads'] ?? 0) : 0,
-        // un servizio locale è più lento di Google: più tempo (la card aspetta fino a 50 s in tutto)
-        'limit_s'  => ($usesOllama || $usesLibre) ? 36 : 15,
+        // un servizio locale è più lento di Google: più tempo (la card aspetta fino a 50 s in tutto);
+        // per l'articolo intero molto di più (la card aspetta fino a 2 minuti). Quello che non si fa
+        // in tempo resta in originale e non va in cache: alla riapertura si riprende da lì, perché le
+        // frasi già tradotte restano nella cache delle traduzioni.
+        'limit_s'  => !empty($GLOBALS['FULL']) ? (($usesOllama || $usesLibre) ? 100 : 45) : (($usesOllama || $usesLibre) ? 36 : 15),
     ];
 }
 
@@ -1079,6 +1089,110 @@ function summ_translate(string $text, bool $force = false): array {
     // il popup merita il tentativo in più); 429/403 invece aprono la pausa.
     $r = tc_translate($text, $ua, ['retry_transient' => true, 'force' => $force, 'ollama_timeout' => 30, 'ollama_budget' => 34]);
     return ['text' => $r['translated'], 'lang' => $r['detected_lang'], 'error' => $r['error'], 'logworthy' => !empty($r['logworthy']), 'source' => $r['source'] ?? ''];
+}
+
+
+// ─── Articolo intero (full=1) ───────────────────────────────────────────────
+// Tutto il testo dell'articolo nell'ordine originale, a sezioni, con le immagini al loro posto
+// ('after' = paragrafi della sezione che vengono prima), tradotto in italiano paragrafo per paragrafo.
+function full_article_out(string $html, string $containerUsed, string $finalUrl, array $paragraphs, string $pageTitle, string $metaDesc,
+                          string $url, string $cacheFile, string $cacheDir, bool $debug): void {
+    $secs = [];
+    try {
+        $raw = build_sections(article_blocks($html, $containerUsed, $finalUrl));
+        $chars = 0;
+        foreach ($raw as $rs) $chars += mb_strlen(implode(' ', $rs['paras']));
+        if ($chars >= 200 && $chars >= 0.5 * mb_strlen(implode(' ', $paragraphs))) $secs = $raw;
+    } catch (\Throwable $e) {
+        $secs = [];
+    }
+    if (!$secs && $paragraphs) $secs = [['title' => '', 'paras' => $paragraphs, 'images' => []]];
+    $partial = false;
+    if (mb_strlen(implode(' ', array_merge(...array_map(fn($x) => $x['paras'], $secs ?: [['paras' => []]])))) < 200) {
+        $metaDesc = trim((string) preg_replace('/\s+/u', ' ', $metaDesc));
+        if (mb_strlen($metaDesc) < 40) throw new RuntimeException('nessun testo utilizzabile nella pagina (paywall, consenso cookie o contenuto caricato via JavaScript)');
+        $secs = [['title' => '', 'paras' => [$metaDesc], 'images' => []]];
+        $partial = true;
+    }
+    // Al massimo 150 paragrafi in tutto (articoli lunghissimi, pagine con commenti).
+    $out = [];
+    $left = 150;
+    foreach ($secs as $s) {
+        if ($left <= 0) break;
+        $paras = array_slice($s['paras'], 0, $left);
+        $left -= count($paras);
+        $imgs = [];
+        foreach ($s['images'] as $im) $imgs[] = ['src' => $im['src'], 'caption' => $im['caption'], 'after' => min((int) $im['pi'], count($paras))];
+        $out[] = ['title' => $s['title'], 'paras' => array_values($paras), 'images' => $imgs];
+    }
+    $allParas = [];
+    foreach ($out as $s) foreach ($s['paras'] as $p) $allParas[] = $p;
+    [, $lang] = summarize_text(array_slice($allParas, 0, 40));
+    prog_stage('summarize', 'skipped');
+    prog_stage('place', 'skipped');
+
+    $translated = false;
+    $trErrors = [];
+    $trLog = [];
+    $forceTr = !empty($_GET['retry']);
+    $missing = 0;                                  // paragrafi rimasti in originale
+    if ($lang !== 'it') {
+        $jobs = [];
+        foreach ($out as $si => $s) foreach ($s['paras'] as $j => $x) $jobs[] = ['p', $si, $j, $x];
+        $wordy = fn(string $x) => preg_match_all('/\p{L}/u', $x) >= 4;
+        foreach ($out as $si => $s) if ($s['title'] !== '' && $wordy($s['title'])) $jobs[] = ['t', $si, 0, $s['title']];
+        foreach ($out as $si => $s) foreach ($s['images'] as $j => $im) {
+            $c = (string) $im['caption'];
+            if ($c !== '' && $wordy($c) && !preg_match('/^(images?|photos?|foto|credits?|source|fonte|courtesy|via|getty|shutterstock|ap photo|reuters)\b/iu', $c)) $jobs[] = ['c', $si, $j, $c];
+        }
+        $plan = summ_plan();
+        prog_stage('translate', 'running', ['provider' => $plan['provider'], 'fallback' => $plan['fallback'], 'chain' => $plan['chain'], 'model' => $plan['model'], 'endpoint' => $plan['endpoint'], 'threads' => $plan['threads'],
+                                            'limit_s' => $plan['limit_s'], 'total' => count($jobs), 'done' => 0, 'from' => $lang]);
+        foreach ($jobs as [$kind, $si, $j, $s]) {
+            $GLOBALS['TC_LAST_CALL'] = null;
+            $tcStart = microtime(true);
+            $r = summ_translate($s, $forceTr);
+            prog_translate_call((string) ($r['source'] ?? ''), (int) round((microtime(true) - $tcStart) * 1000), $r['error'], $GLOBALS['TC_LAST_CALL'] ?? null, mb_strlen($s));
+            if ($r['error'] !== null) {
+                $trErrors[] = $r['error'];
+                if ($r['logworthy']) $trLog[] = $r['error'];
+                if ($kind === 'p') $missing++;
+                continue;
+            }
+            $changed = $r['lang'] !== null && $r['lang'] !== 'it' && $r['text'] !== $s;
+            if (!$changed) { if ($r['lang'] === 'it' && $kind === 'p') $lang = 'it'; continue; }
+            if ($kind === 't') { $out[$si]['title_original'] = $s; $out[$si]['title'] = $r['text']; continue; }
+            if ($kind === 'c') { $out[$si]['images'][$j]['caption_original'] = $s; $out[$si]['images'][$j]['caption'] = $r['text']; continue; }
+            $out[$si]['paras_original'] ??= $out[$si]['paras'];
+            $out[$si]['paras'][$j] = $r['text'];
+            $translated = true;
+            if ($r['lang'] !== 'und') $lang = $r['lang'];
+        }
+        if ($trLog) summ_log_error($url, 'traduzione dell\'articolo intero fallita: ' . $trLog[0]);
+        prog_stage('translate', 'done');
+    } else {
+        prog_stage('translate', 'skipped');
+    }
+
+    $response = [
+        'ok' => true, 'full' => true, 'sections' => $out, 'lang' => $lang, 'translated' => $translated,
+        'partial' => $partial, 'cached' => false, 'title' => $pageTitle, 'final_url' => $finalUrl,
+    ];
+    if ($missing) $response['untranslated'] = $missing;
+    if ($trErrors) $response['translation_warning'] = $trErrors[0];
+    $response['stats'] = prog_stats();
+    if ($debug) $response['debug'] = ['container' => $containerUsed, 'paragraphs' => count($allParas), 'sections' => count($out)];
+    if (!$trErrors && !$partial) {
+        if (!is_dir($cacheDir)) @mkdir($cacheDir, 0775, true);
+        if (is_dir($cacheDir) && is_writable($cacheDir)) {
+            $toStore = $response;
+            unset($toStore['debug']);
+            $json = json_encode($toStore, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+            if ($json !== false) @file_put_contents($cacheFile, $json, LOCK_EX);
+        }
+    }
+    prog_end('done');
+    json_out($response);
 }
 
 // ─── Flusso principale ──────────────────────────────────────────────────────
@@ -1114,6 +1228,7 @@ try {
     $T['extract'] = microtime(true);
     $text = implode(' ', $paragraphs);
     prog_stage('extract', 'done', ['chars' => mb_strlen($text), 'paragraphs' => count($paragraphs)]);
+    if ($FULL) full_article_out($html, $containerUsed, $finalUrl, $paragraphs, $pageTitle, $metaDesc, $url, $cacheFile, $CACHE_DIR, $debug);
     prog_stage('summarize', 'running');
 
     $source = 'article';

@@ -7,7 +7,7 @@
 // Bump this on every change you send me / every time you copy a new file to
 // the server. Shown at the top of the card so you can verify at a glance
 // which build is actually loaded, without opening dev tools.
-const CARD_VERSION = 'v1.33.1 · build 2026-12-03-02';
+const CARD_VERSION = 'v1.34.0 · build 2026-12-03-03';
 
 // ─── Defaults per il tuo setup (RSS server) ────────────────────────────────
 // Se l'utente non imposta questi valori nella card, vengono usati questi.
@@ -85,6 +85,7 @@ const RSS_LOCALES = {
     },
     summary: {
       loading: 'Reading the article…', open: 'Open article', close: 'Close',
+      full_open: 'Full article', full_back: 'Summary', open_original: 'Open original article', full_loading: 'Preparing the full article…', full_orig_btn: 'Original text', full_tr_btn: 'Translated text', full_untranslated: '{n} paragraphs were not translated in time: open the article again to finish.', full_hint: 'Tap the summary to read the full article.', full_retry: 'Try again', full_edition: 'Full article',
       stats: 'Statistics', st_fetch: 'Downloading the page', st_extract: 'Extracting the text', st_summarize: 'Building the summary', st_place: 'Finding the place', st_translate: 'Translating',
       with_ollama: 'with Ollama', with_google: 'with Google', then_google: 'then Google', then_ollama: 'then Ollama',
       with_libre: 'with the local translator', then_libre: 'then the translator',
@@ -227,6 +228,7 @@ const RSS_LOCALES = {
     op: { masthead: 'A Hírlap', edition: 'RSS Paper kiadás', news: 'hír', read: 'Olvasás', summary: 'Az összefoglaló' },
     summary: {
       loading: 'A cikk beolvasása…', open: 'Cikk megnyitása', close: 'Bezárás',
+      full_open: 'Teljes cikk', full_back: 'Összefoglaló', open_original: 'Eredeti cikk megnyitása', full_loading: 'A teljes cikk előkészítése…', full_orig_btn: 'Eredeti szöveg', full_tr_btn: 'Fordított szöveg', full_untranslated: '{n} bekezdés fordítása nem készült el időben: nyisd meg újra a cikket a befejezéshez.', full_hint: 'Koppints az összefoglalóra a teljes cikkhez.', full_retry: 'Újra', full_edition: 'Teljes cikk',
       stats: 'Statisztika', st_fetch: 'Az oldal letöltése', st_extract: 'A szöveg kinyerése', st_summarize: 'Az összefoglaló készítése', st_place: 'A hely keresése', st_translate: 'Fordítás olaszra',
       with_ollama: 'Ollamával', with_google: 'Google-lel', then_google: 'majd Google', then_ollama: 'majd Ollama',
       with_libre: 'a helyi fordítóval', then_libre: 'majd a fordító',
@@ -369,6 +371,7 @@ const RSS_LOCALES = {
     op: { masthead: 'Die Zeitung', edition: 'RSS-Paper-Ausgabe', news: 'Meldungen', read: 'Lesen', summary: 'Die Zusammenfassung' },
     summary: {
       loading: 'Artikel wird gelesen…', open: 'Artikel öffnen', close: 'Schließen',
+      full_open: 'Ganzer Artikel', full_back: 'Zusammenfassung', open_original: 'Originalartikel öffnen', full_loading: 'Der ganze Artikel wird vorbereitet…', full_orig_btn: 'Originaltext', full_tr_btn: 'Übersetzung', full_untranslated: '{n} Absätze wurden nicht rechtzeitig übersetzt: Artikel erneut öffnen, um fortzufahren.', full_hint: 'Tippe auf die Zusammenfassung, um den ganzen Artikel zu lesen.', full_retry: 'Erneut versuchen', full_edition: 'Ganzer Artikel',
       stats: 'Statistik', st_fetch: 'Seite wird geladen', st_extract: 'Text wird extrahiert', st_summarize: 'Zusammenfassung wird erstellt', st_place: 'Ort wird gesucht', st_translate: 'Übersetzung ins Italienische',
       with_ollama: 'mit Ollama', with_google: 'mit Google', then_google: 'dann Google', then_ollama: 'dann Ollama',
       with_libre: 'mit dem lokalen Übersetzer', then_libre: 'dann der Übersetzer',
@@ -516,6 +519,7 @@ const RSS_LOCALES = {
     },
     summary: {
       loading: "Sto leggendo l'articolo…", open: 'Apri articolo', close: 'Chiudi',
+      full_open: 'Articolo intero', full_back: 'Riassunto', open_original: 'Apri articolo originale', full_loading: "Preparo l'articolo intero…", full_orig_btn: 'Testo originale', full_tr_btn: 'Testo tradotto', full_untranslated: "{n} paragrafi non sono stati tradotti in tempo: riapri l'articolo per completare.", full_hint: "Tocca il riassunto per leggere l'articolo intero.", full_retry: 'Riprova', full_edition: 'Articolo intero',
       stats: 'Statistiche', st_fetch: 'Scarico la pagina', st_extract: 'Estraggo il testo', st_summarize: 'Creo il riassunto', st_place: 'Cerco il luogo', st_translate: 'Traduco in italiano',
       with_ollama: 'con Ollama', with_google: 'con Google', then_google: 'poi Google', then_ollama: 'poi Ollama',
       with_libre: 'con il traduttore locale', then_libre: 'poi il traduttore',
@@ -1361,8 +1365,9 @@ class RssNewsCard extends HTMLElement {
   // retry = true quando l'utente tocca "Riprova la traduzione": salta la copia in
   // memoria e dice al server di fare un tentativo anche se il servizio di
   // traduzione è in pausa (il server ne concede UNO solo).
-  async _fetchSummary(articleUrl, signal, retry = false, rid = '') {
-    const cached = retry ? null : this._summaryCache.get(articleUrl);
+  async _fetchSummary(articleUrl, signal, retry = false, rid = '', fullArticle = false) {
+    const cacheKey = (fullArticle ? 'full|' : '') + articleUrl;
+    const cached = retry ? null : this._summaryCache.get(cacheKey);
     // Copia in memoria valida solo 5 minuti: il server ha già la sua cache su
     // disco (risponde in un attimo), e così dopo un aggiornamento del server
     // non si resta a lungo a vedere un testo vecchio finché non si ricarica la pagina.
@@ -1373,6 +1378,7 @@ class RssNewsCard extends HTMLElement {
       + 'token=' + encodeURIComponent(token)
       + '&url=' + encodeURIComponent(articleUrl)
       + (retry ? '&retry=1' : '')
+      + (fullArticle ? '&full=1' : '')
       + (rid ? '&rid=' + rid : '');
     const t0 = this._t().summary;
     const route = `[${(typeof location !== 'undefined' && location.origin) || '?'} → ${this._originOf(base)}]`;
@@ -1405,7 +1411,7 @@ class RssNewsCard extends HTMLElement {
     // sua cache su disco: un errore passeggero della traduzione (o il ripiego
     // sulla sola descrizione del sito) non deve restare "congelato" per 5 minuti.
     if (!data.translation_warning && !data.partial && data.source !== 'meta') {
-      this._summaryCache.set(articleUrl, { data, at: Date.now() });
+      this._summaryCache.set(cacheKey, { data, at: Date.now() });
     }
     return data;
   }
@@ -1427,6 +1433,21 @@ class RssNewsCard extends HTMLElement {
       .rss-sum-list{margin:6px 0 0;padding-left:18px;}
       .rss-sum-list li{margin-bottom:9px;}
       .rss-sum-box:has(.rss-sum-sec){max-width:680px;}
+      .rss-sum-parked{display:none!important;}
+      .rss-sum-clickable{cursor:pointer;}
+      .rss-sum-full-hint{font-style:italic;}
+      .rss-sum-actions{flex-wrap:wrap;}
+      .rss-full-overlay{padding:0;}
+      .rss-full-page{position:relative;width:min(1100px,100%);height:100%;display:flex;flex-direction:column;background:var(--card-background-color,#1c1c1c);color:var(--primary-text-color,#fff);box-shadow:0 10px 40px rgba(0,0,0,0.5);}
+      @media (min-width:900px){.rss-full-overlay{padding:16px;}.rss-full-page{border-radius:14px;overflow:hidden;}}
+      .rss-full-scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:18px clamp(16px,4vw,48px) 28px;}
+      .rss-full-head,.rss-full-text,.rss-full-sec-title,.rss-full-foot{max-width:720px;margin-left:auto;margin-right:auto;}
+      .rss-full-title{font-size:clamp(22px,3.4vw,32px);line-height:1.2;font-weight:700;margin:6px 0 14px;word-break:break-word;}
+      .rss-full-lead .rss-sum-fig img{max-height:52vh;object-fit:cover;}
+      .rss-full-sec-title{font-size:19px;line-height:1.3;margin-top:24px;margin-bottom:8px;}
+      .rss-full-text p{margin:0 0 12px;font-size:16px;line-height:1.6;}
+      .rss-full-foot{margin-top:18px;}
+      .rss-full-actions{justify-content:space-between;}
       .rss-sum-sec{margin:0 0 6px;}
       .rss-sum-sec-title{font-size:15px;font-weight:700;line-height:1.3;margin:14px 0 6px;}
       .rss-sum-sec:first-child .rss-sum-sec-title{margin-top:4px;}
@@ -1465,7 +1486,7 @@ class RssNewsCard extends HTMLElement {
       .rss-sum-btn-primary{background:var(--primary-color,#03a9f4);color:var(--text-primary-color,#fff);}
       ${OLDPAPER_VARS_CSS}
       .rss-sum-overlay.rss-op{background:rgba(20,14,6,0.62);}
-      .rss-op .rss-sum-box{--card-background-color:var(--op-paper);--primary-text-color:var(--op-ink);--secondary-text-color:var(--op-mute);--divider-color:var(--op-edge);--primary-color:var(--op-ink);--text-primary-color:var(--op-paper);
+      .rss-op .rss-sum-box,.rss-op .rss-full-page{--card-background-color:var(--op-paper);--primary-text-color:var(--op-ink);--secondary-text-color:var(--op-mute);--divider-color:var(--op-edge);--primary-color:var(--op-ink);--text-primary-color:var(--op-paper);
         background-color:var(--op-paper);background-image:radial-gradient(ellipse at center,transparent 50%,color-mix(in srgb,var(--op-edge) 75%,transparent) 100%),var(--op-noise);
         color:var(--op-ink);border-radius:0;border:1px solid var(--op-ink);max-width:760px;font-family:var(--op-body);}
       .rss-op-sum-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:11px;text-transform:uppercase;letter-spacing:.16em;border-bottom:4px double var(--op-ink);padding-bottom:5px;margin-bottom:8px;}
@@ -1491,6 +1512,21 @@ class RssNewsCard extends HTMLElement {
       .rss-op .rss-sum-sec:first-child .rss-sum-p:first-of-type::first-letter{font-family:var(--op-fat);font-size:3em;float:left;line-height:.8;padding:5px 6px 0 0;}
       .rss-op .rss-sum-fig{break-inside:avoid;margin:2px 0 10px;}
       .rss-op .rss-sum-fig-wide{column-span:all;}
+      .rss-op.rss-full-overlay .rss-full-page{max-width:none;width:min(1180px,100%);}
+      .rss-full-mast{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:4px double var(--op-ink);padding-bottom:6px;margin-bottom:10px;font-size:11px;text-transform:uppercase;letter-spacing:.16em;color:var(--op-mute);}
+      .rss-full-mast-name{font-family:var(--op-mast);font-size:clamp(30px,6vw,60px);letter-spacing:0;text-transform:none;line-height:1.05;color:var(--op-ink);flex:1;text-align:center;}
+      .rss-op .rss-full-head,.rss-op .rss-full-text,.rss-op .rss-full-sec-title,.rss-op .rss-full-foot{max-width:none;}
+      .rss-op .rss-full-head .rss-sum-meta{justify-content:center;}
+      .rss-op .rss-full-title{font-family:var(--op-fat);font-weight:400;text-align:center;font-size:clamp(28px,5vw,56px);line-height:1.04;border-bottom:3px double var(--op-ink);padding-bottom:12px;}
+      .rss-op[data-op-font="macchina"] .rss-full-title{font-size:clamp(22px,4vw,42px);}
+      .rss-op .rss-full-lead .rss-sum-fig img{max-height:48vh;}
+      .rss-op .rss-full-text{columns:3 16em;column-gap:24px;column-rule:1px solid var(--op-ink);text-align:justify;hyphens:auto;}
+      .rss-op .rss-full-text p{font-size:16px;line-height:1.5;margin:0 0 .5em;text-indent:1.3em;}
+      .rss-op .rss-full-text p:first-of-type{text-indent:0;}
+      .rss-op .rss-full-sec:first-of-type .rss-full-text p:first-of-type::first-letter{font-family:var(--op-fat);font-size:3.4em;float:left;line-height:.8;padding:5px 7px 0 0;}
+      .rss-op .rss-full-sec-title{font-family:var(--op-fat);font-weight:400;text-align:center;font-size:clamp(20px,3vw,30px);line-height:1.1;border-top:1px solid var(--op-ink);border-bottom:1px solid var(--op-ink);padding:6px 0;margin:20px 0 12px;}
+      .rss-op .rss-full-foot{border-top:1px solid var(--op-ink);padding-top:6px;}
+      @media (max-width:600px){.rss-full-mast>span:not(.rss-full-mast-name){display:none;}}
       .rss-op .rss-sum-fig img{border-radius:0;max-height:40vh;object-fit:cover;background:none;}
       .rss-op .rss-sum-fig figcaption{font-style:italic;text-align:center;color:var(--op-mute);font-size:12px;}
       .rss-op .rss-sum-actions{border-top:4px double var(--op-ink);justify-content:space-between;}
@@ -1501,6 +1537,7 @@ class RssNewsCard extends HTMLElement {
   }
 
   _closeSummaryPopup() {
+    this._closeFullArticle();
     this._stopSummaryProgress();
     if (this._summaryAbort) { try { this._summaryAbort.abort(); } catch {} this._summaryAbort = null; }
     if (this._summaryKeyHandler) {
@@ -1572,17 +1609,172 @@ class RssNewsCard extends HTMLElement {
     return String(u || '').toLowerCase().replace(/[?#].*$/, '').replace(/^https?:\/\//, '').replace(/-\d{2,4}x\d{2,4}(?=\.\w{3,4}$)/, '');
   }
 
+  // Un'immagine del riassunto o dell'articolo intero, con la didascalia. Le strisce molto larghe
+  // (fumetti) nel vecchio giornale occupano tutte le colonne.
+  _sumFigHtml(im, oldPaper, caption = im.caption) {
+    const esc = (x) => this._escHtml(x);
+    const img = `<img src="${esc(im.src)}" alt="${esc(caption || '')}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="if(this.naturalWidth>2*this.naturalHeight)this.closest('figure').classList.add('rss-sum-fig-wide')" onerror="this.closest('figure').style.display='none'"/>`;
+    return `<figure class="rss-sum-fig">${oldPaper ? `<div class="rss-op-photo">${img}</div>` : img}`
+      + `${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}</figure>`;
+  }
+
+  // ── Articolo intero ──────────────────────────────────────────────────────
+  // Tutto il testo dell'articolo (summarize.php?full=1, server 1.13+) in una pagina a tutto
+  // schermo: nel vecchio giornale con testata, titolone, colonne e foto in seppia. Si apre dal
+  // riassunto (tocco sul testo o bottone "Articolo intero"); "Riassunto" torna indietro.
+  _openFullArticle(article, ctx) {
+    this._closeFullArticle();
+    const t = this._t().summary;
+    const esc = (x) => this._escHtml(x);
+    const oldPaper = this._isOldPaper();
+    const headImg = this._config.oldpaper_photos === 'no' && oldPaper ? '' : this._resolveArticleImage(article);
+    const ov = document.createElement('div');
+    ov.className = 'rss-sum-overlay rss-full-overlay';
+    this._applyOldPaperAttrs(ov, oldPaper);
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-modal', 'true');
+    const mast = oldPaper
+      ? `<div class="rss-full-mast"><span>${esc(new Date().toLocaleDateString(this._getDateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</span><span class="rss-full-mast-name">${esc(this._oldPaperMasthead())}</span><span>${esc(t.full_edition)}</span></div>`
+      : '';
+    ov.innerHTML = `
+      <div class="rss-full-page">
+        <div class="rss-full-scroll">
+          ${mast}
+          <div class="rss-full-head">
+            <div class="rss-sum-meta">${ctx.meta}</div>
+            <h1 class="rss-full-title">${ctx.titleHtml}</h1>
+            ${headImg ? `<div class="rss-full-lead">${this._sumFigHtml({ src: headImg }, oldPaper, '')}</div>` : ''}
+          </div>
+          <div class="rss-full-body"></div>
+        </div>
+        <div class="rss-sum-actions rss-full-actions">
+          <button type="button" class="rss-sum-btn rss-sum-btn-secondary rss-sum-close">← ${esc(t.full_back)}</button>
+          <button type="button" class="rss-sum-btn rss-sum-btn-secondary rss-full-lang" hidden></button>
+          <button type="button" class="rss-sum-btn rss-sum-btn-primary rss-sum-open">${esc(t.open_original)} ↗</button>
+        </div>
+      </div>`;
+    // Il riassunto resta aperto sotto ma "parcheggiato": il tasto Indietro dell'app chiude solo questa pagina.
+    if (this._summaryOverlay) this._summaryOverlay.classList.replace('rss-sum-overlay', 'rss-sum-parked');
+    document.body.appendChild(ov);
+    this._fullOverlay = ov;
+    this._fullHeadImg = headImg || '';
+    ov.querySelector('.rss-sum-close').addEventListener('click', () => this._closeFullArticle());
+    ov.querySelector('.rss-sum-open').addEventListener('click', () => {
+      this._handleLinkClick(article.link);
+      this._closeSummaryPopup();
+    });
+    this._loadFullArticle(article, ov, false);
+  }
+
+  _loadFullArticle(article, ov, retry) {
+    const t = this._t().summary;
+    const body = ov.querySelector('.rss-full-body');
+    this._stopFullProgress();
+    const withStats = this._config.summary_stats !== false;
+    const rid = withStats ? this._newRid() : '';
+    const startedAt = Date.now();
+    body.innerHTML = this._summaryLoadingHtml({ ...t, loading: t.full_loading }, 0, withStats);
+    if (withStats) {
+      this._fullProgress = this._startSummaryProgress(rid, (d) => {
+        const box = body.querySelector('.rss-sum-prog');
+        if (box && this._fullOverlay === ov) box.innerHTML = this._summaryProgressHtml(d, t, { live: true });
+      });
+      this._fullTicker = setInterval(() => {
+        const el = body.querySelector('.rss-sum-elapsed');
+        if (el) el.textContent = this._fmtSec(Date.now() - startedAt) + ' s';
+      }, 250);
+    }
+    const ctrl = new AbortController();
+    this._fullAbort = ctrl;
+    const timer = setTimeout(() => ctrl.abort(), 130000);
+    this._fetchSummary(article.link, ctrl.signal, retry, rid, true)
+      .then((data) => {
+        this._stopFullProgress();
+        if (this._fullOverlay !== ov) return;
+        if (!data.full || !Array.isArray(data.sections)) throw new Error(t.full_old_server || 'serve summarize.php 1.13.0 o più recente sul server');
+        let showOrig = false;
+        const langBtn = ov.querySelector('.rss-full-lang');
+        const paint = () => {
+          body.innerHTML = this._fullArticleHtml(data, showOrig, t);
+          const rb = body.querySelector('.rss-full-retry');
+          if (rb) rb.addEventListener('click', () => this._loadFullArticle(article, ov, true));
+          langBtn.textContent = showOrig ? t.full_tr_btn : t.full_orig_btn;
+        };
+        langBtn.hidden = !(data.translated && data.sections.some(s => Array.isArray(s.paras_original)));
+        langBtn.onclick = () => { showOrig = !showOrig; paint(); ov.querySelector('.rss-full-scroll').scrollTop = 0; };
+        paint();
+      })
+      .catch((err) => {
+        const lastProg = this._fullProgress ? this._fullProgress.last() : null;
+        this._stopFullProgress();
+        if (this._fullOverlay !== ov || (err && err.name === 'AbortError' && !ov.isConnected)) return;
+        body.innerHTML = this._summaryFallbackHtml(article, err, t, lastProg)
+          + `<div class="rss-sum-note"><button type="button" class="rss-sum-btn rss-sum-btn-secondary rss-full-retry">${this._escHtml(t.full_retry)}</button></div>`;
+        const rb = body.querySelector('.rss-full-retry');
+        if (rb) rb.addEventListener('click', () => this._loadFullArticle(article, ov, true));
+      })
+      .finally(() => clearTimeout(timer));
+  }
+
+  _fullArticleHtml(data, showOrig, t) {
+    const esc = (x) => this._escHtml(x);
+    const oldPaper = this._isOldPaper();
+    const showImgs = !(oldPaper && this._config.oldpaper_photos === 'no');
+    const skip = this._fullHeadImg ? this._imgKey(this._fullHeadImg) : '';
+    let html = data.sections.map((s) => {
+      if (!s || typeof s !== 'object') return '';
+      const paras = (showOrig && Array.isArray(s.paras_original) ? s.paras_original : (Array.isArray(s.paras) ? s.paras : []))
+        .filter(x => typeof x === 'string' && x);
+      const title = showOrig && s.title_original ? s.title_original : s.title;
+      const imgs = showImgs && Array.isArray(s.images)
+        ? s.images.filter(im => im && /^https?:\/\//i.test(String(im.src || '')) && this._imgKey(im.src) !== skip)
+        : [];
+      let inner = '';
+      for (let i = 0; i <= paras.length; i++) {
+        for (const im of imgs) {
+          if (Math.min(Math.max(0, Number(im.after) || 0), paras.length) !== i) continue;
+          inner += this._sumFigHtml(im, oldPaper, showOrig && im.caption_original ? im.caption_original : im.caption);
+        }
+        if (i < paras.length) inner += `<p>${esc(paras[i])}</p>`;
+      }
+      if (!inner) return '';
+      return `<section class="rss-full-sec">${title ? `<h2 class="rss-full-sec-title">${esc(title)}</h2>` : ''}<div class="rss-full-text">${inner}</div></section>`;
+    }).join('');
+    const notes = [];
+    if (data.partial) notes.push(esc(t.partial_note));
+    if (data.translated) notes.push(esc(t.translated));
+    if (data.untranslated) {
+      notes.push(esc(String(t.full_untranslated).replace('{n}', data.untranslated))
+        + ` <button type="button" class="rss-sum-retry rss-full-retry" style="border:1px solid var(--divider-color,#555);background:transparent;color:var(--primary-color,#03a9f4);border-radius:6px;padding:2px 8px;font-size:11px;cursor:pointer;">${esc(t.full_retry)}</button>`);
+    } else if (data.translation_warning && !data.translated && data.lang && data.lang !== 'it') {
+      notes.push(`${esc(t.reason)}: ${esc(data.translation_warning)} <button type="button" class="rss-sum-retry rss-full-retry" style="border:1px solid var(--divider-color,#555);background:transparent;color:var(--primary-color,#03a9f4);border-radius:6px;padding:2px 8px;font-size:11px;cursor:pointer;">${esc(t.full_retry)}</button>`);
+    }
+    const srv = [data.version ? 'v' + data.version : null, data.build].filter(Boolean).join(' · ');
+    html += `<div class="rss-full-foot">${notes.map(n => `<div class="rss-sum-note">${n}</div>`).join('')}`
+      + (srv ? `<div class="rss-sum-note" style="opacity:0.55;">summarize.php ${esc(srv)}</div>` : '')
+      + this._summaryStatsHtml(data, t) + '</div>';
+    return html;
+  }
+
+  _stopFullProgress() {
+    if (this._fullProgress) { this._fullProgress.stop(); this._fullProgress = null; }
+    if (this._fullTicker) { clearInterval(this._fullTicker); this._fullTicker = null; }
+  }
+
+  _closeFullArticle() {
+    this._stopFullProgress();
+    if (this._fullAbort) { try { this._fullAbort.abort(); } catch {} this._fullAbort = null; }
+    if (this._fullOverlay) { this._fullOverlay.remove(); this._fullOverlay = null; }
+    if (this._summaryOverlay) this._summaryOverlay.classList.replace('rss-sum-parked', 'rss-sum-overlay');
+  }
+
   // Sezioni: titoletto, poi frasi e immagini nell'ordine dell'articolo ("after" = frasi che precedono l'immagine).
   _summarySectionsHtml(secs) {
     const esc = (x) => this._escHtml(x);
     const oldPaper = this._isOldPaper();
     const showImgs = !(oldPaper && this._config.oldpaper_photos === 'no');
     const skip = this._summaryHeadImg ? this._imgKey(this._summaryHeadImg) : '';
-    const fig = (im) => {
-      const img = `<img src="${esc(im.src)}" alt="${esc(im.caption || '')}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="if(this.naturalWidth>2*this.naturalHeight)this.closest('figure').classList.add('rss-sum-fig-wide')" onerror="this.closest('figure').style.display='none'"/>`;
-      return `<figure class="rss-sum-fig">${oldPaper ? `<div class="rss-op-photo">${img}</div>` : img}`
-        + `${im.caption ? `<figcaption>${esc(im.caption)}</figcaption>` : ''}</figure>`;
-    };
+    const fig = (im) => this._sumFigHtml(im, oldPaper);
     return secs.map((s) => {
       const sents = Array.isArray(s.sentences) ? s.sentences.filter(x => typeof x === 'string' && x) : [];
       const imgs = showImgs && Array.isArray(s.images)
@@ -1826,6 +2018,7 @@ class RssNewsCard extends HTMLElement {
         <div class="rss-sum-body"><div class="rss-sum-loading"><span class="rss-sum-spinner"></span>${this._escHtml(t.loading)}</div></div>
         <div class="rss-sum-actions">
           <button type="button" class="rss-sum-btn rss-sum-btn-secondary rss-sum-close">${this._escHtml(t.close)}</button>
+          <button type="button" class="rss-sum-btn rss-sum-btn-secondary rss-sum-full">${this._escHtml(t.full_open)}</button>
           <button type="button" class="rss-sum-btn rss-sum-btn-primary rss-sum-open">${this._escHtml(t.open)} ↗</button>
         </div>
       </div>`;
@@ -1841,10 +2034,29 @@ class RssNewsCard extends HTMLElement {
       this._handleLinkClick(article.link);
       this._closeSummaryPopup();
     });
-    this._summaryKeyHandler = (ev) => { if (ev.key === 'Escape') this._closeSummaryPopup(); };
+    // Esc (e il tasto Indietro dell'app) chiude prima l'articolo intero, poi il riassunto. La chiusura
+    // dell'articolo intero è rimandata di un attimo: l'app, subito dopo l'Esc, tocca da sola il bottone
+    // di chiusura della pagina in primo piano, e così non chiude anche il riassunto sotto.
+    this._summaryKeyHandler = (ev) => {
+      if (ev.key !== 'Escape') return;
+      if (this._fullOverlay) { const fo = this._fullOverlay; setTimeout(() => { if (this._fullOverlay === fo) this._closeFullArticle(); }, 0); return; }
+      this._closeSummaryPopup();
+    };
+    const fullCtx = {
+      meta: meta.join('<span style="opacity:0.4;">·</span>'),
+      titleHtml: this._summaryTitleHtml(titleMain, publication, null),
+    };
+    const openFull = () => this._openFullArticle(article, fullCtx);
+    overlay.querySelector('.rss-sum-full').addEventListener('click', openFull);
     document.addEventListener('keydown', this._summaryKeyHandler);
 
     const body = overlay.querySelector('.rss-sum-body');
+    // Un tocco sul testo del riassunto (non su bottoni, link o statistiche) apre l'articolo intero.
+    body.addEventListener('click', (ev) => {
+      if (!body.classList.contains('rss-sum-clickable')) return;
+      if (ev.target.closest('button, a, details, summary, input, select')) return;
+      openFull();
+    });
     // Il caricamento è una funzione perché il bottone "Riprova la traduzione"
     // deve poterlo rifare senza chiudere e riaprire il popup.
     const load = (retry = false) => {
@@ -1872,7 +2084,8 @@ class RssNewsCard extends HTMLElement {
         .then((data) => {
           this._stopSummaryProgress();
           if (this._summaryOverlay !== overlay) return;
-          body.innerHTML = this._summaryBodyHtml(data, t);
+          body.innerHTML = this._summaryBodyHtml(data, t) + `<div class="rss-sum-note rss-sum-full-hint">${this._escHtml(t.full_hint)}</div>`;
+          body.classList.add('rss-sum-clickable');
           // Il luogo di cui parla l'articolo, dopo il titolo (il server lo ricava dal testo originale)
           const titleEl = overlay.querySelector('.rss-sum-title');
           if (titleEl) titleEl.innerHTML = this._summaryTitleHtml(titleMain, publication, data.location);
