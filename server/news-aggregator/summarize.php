@@ -52,6 +52,9 @@ declare(strict_types=1);
 //                                      traduzione non insiste se il servizio è giù
 //   1.3.0  (build 2026-09-28-05)      rilevamento della codifica dai byte
 //                                      (niente più "Ã¨" al posto di "è")
+//   1.14.0 (build 2026-12-10-01)      se il sito blocca il server (Cloudflare, 403...) o la pagina ha pochissimo testo, usa il
+//                                      testo completo arrivato nel feed (cache/feed_text/, lo salva rebuild_cache.php
+//                                      build 2026-12-10-01); la risposta lo dice in "from_feed"
 //   1.13.0 (build 2026-12-03-02)      full=1: l'articolo INTERO (tutti i paragrafi, titoletti e immagini, tradotti) per la
 //                                      pagina "articolo intero" della card; tempo di traduzione più lungo
 //   1.12.0 (build 2026-12-03-01)      riassunto A SEZIONI (1-3 frasi per ogni titoletto dell'articolo) e TUTTE le immagini
@@ -84,8 +87,8 @@ declare(strict_types=1);
 //   1.3.1  (build 2026-09-28-06)      versione e intestazione X-App-Version;
 //                                      con debug=1 mostra quale codifica ha
 //                                      rilevato; scarta anche <?xml encoding=...>
-const SUMMARIZE_VERSION = '1.13.0';
-const SUMMARIZE_BUILD   = '2026-12-03-02';
+const SUMMARIZE_VERSION = '1.14.0';
+const SUMMARIZE_BUILD   = '2026-12-10-01';
 const SUMMARIZE_CHROME  = '151';     // versione di Chrome dichiarata ai siti (luglio 2026): da aggiornare ogni tanto
 
 const SUMMARIZE_CACHE_TTL   = 3 * 86400;   // un riassunto resta valido 3 giorni
@@ -1092,6 +1095,18 @@ function summ_translate(string $text, bool $force = false): array {
 }
 
 
+// ─── Testo dal feed ─────────────────────────────────────────────────────────
+// rebuild_cache.php (build 2026-12-10-01+) salva in cache/feed_text/ il testo completo che il
+// feed dà per ogni articolo. Si usa quando il sito blocca il download (Cloudflare con la
+// pagina di verifica, 403...) o quando la pagina scaricata ha pochissimo testo.
+function feed_text_html(string $url): string {
+    $f = __DIR__ . '/cache/feed_text/' . sha1($url) . '.html';
+    if (!is_file($f)) return '';
+    $h = (string) @file_get_contents($f);
+    if (trim($h) === '') return '';
+    return '<!doctype html><html><head><meta charset="utf-8"></head><body><article>' . $h . '</article></body></html>';
+}
+
 // ─── Articolo intero (full=1) ───────────────────────────────────────────────
 // Tutto il testo dell'articolo nell'ordine originale, a sezioni, con le immagini al loro posto
 // ('after' = paragrafi della sezione che vengono prima), tradotto in italiano paragrafo per paragrafo.
@@ -1177,6 +1192,7 @@ function full_article_out(string $html, string $containerUsed, string $finalUrl,
     $response = [
         'ok' => true, 'full' => true, 'sections' => $out, 'lang' => $lang, 'translated' => $translated,
         'partial' => $partial, 'cached' => false, 'title' => $pageTitle, 'final_url' => $finalUrl,
+        'from_feed' => ($GLOBALS['FROM_FEED'] ?? '') !== '' ? $GLOBALS['FROM_FEED'] : null,
     ];
     if ($missing) $response['untranslated'] = $missing;
     if ($trErrors) $response['translation_warning'] = $trErrors[0];
@@ -1199,9 +1215,17 @@ function full_article_out(string $html, string $containerUsed, string $finalUrl,
 $T = ['t0' => microtime(true)];
 try {
     prog_stage('fetch', 'running');
-    [$rawHtml, $finalUrl, $contentType] = fetch_page($url);
+    $fromFeed = '';              // se non vuoto: il testo viene dal feed, e qui c'è il perché
+    try {
+        [$rawHtml, $finalUrl, $contentType] = fetch_page($url);
+    } catch (\Throwable $e) {
+        $fh = feed_text_html($url);
+        if ($fh === '') throw $e;
+        [$rawHtml, $finalUrl, $contentType] = [$fh, $url, 'text/html; charset=UTF-8'];
+        $fromFeed = $e->getMessage();
+    }
     $T['fetch'] = microtime(true);
-    prog_stage('fetch', 'done', ['bytes' => strlen($rawHtml), 'host' => (string) parse_url($finalUrl, PHP_URL_HOST)]);
+    prog_stage('fetch', 'done', ['bytes' => strlen($rawHtml), 'host' => (string) parse_url($finalUrl, PHP_URL_HOST)] + ($fromFeed !== '' ? ['from_feed' => true] : []));
     prog_stage('extract', 'running');
     $encPath = '';
     $html = to_utf8($rawHtml, $contentType, $encPath);
@@ -1225,6 +1249,17 @@ try {
     if ($placeTitle === '') { $tt = $xp->query('//title'); if ($tt && $tt->length) $placeTitle = trim((string) $tt->item(0)->textContent); }
 
     [$paragraphs, $containerUsed] = extract_paragraphs($dom);
+    // Pagina scaricata ma quasi senza testo (contenuto caricato da JavaScript, paywall, pagina di
+    // consenso): se il feed ha dato l'articolo completo si usa quello.
+    if ($fromFeed === '' && mb_strlen(implode(' ', $paragraphs)) < 400 && ($fh = feed_text_html($url)) !== '') {
+        $html = $fh;
+        $dom = new DOMDocument();
+        $dom->loadHTML('<?xml encoding="UTF-8">' . $html, LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET);
+        libxml_clear_errors();
+        [$paragraphs, $containerUsed] = extract_paragraphs($dom);
+        $fromFeed = 'nella pagina c\'era pochissimo testo';
+    }
+    $GLOBALS['FROM_FEED'] = $fromFeed;
     $T['extract'] = microtime(true);
     $text = implode(' ', $paragraphs);
     prog_stage('extract', 'done', ['chars' => mb_strlen($text), 'paragraphs' => count($paragraphs)]);
@@ -1364,6 +1399,7 @@ try {
         'partial'    => $partial,
         'cached'     => false,
         'title'      => $pageTitle,
+        'from_feed'  => $fromFeed !== '' ? $fromFeed : null,
         // Il riassunto a sezioni con le immagini (card 1.33+); "sentences" resta per le card più vecchie.
         'sections'   => array_values($sections),
     ];

@@ -7,7 +7,7 @@
 // Bump this on every change you send me / every time you copy a new file to
 // the server. Shown at the top of the card so you can verify at a glance
 // which build is actually loaded, without opening dev tools.
-const CARD_VERSION = 'v1.34.1 · build 2026-12-03-04';
+const CARD_VERSION = 'v1.35.0 · build 2026-12-10-01';
 
 // ─── Defaults per il tuo setup (RSS server) ────────────────────────────────
 // Se l'utente non imposta questi valori nella card, vengono usati questi.
@@ -85,7 +85,7 @@ const RSS_LOCALES = {
     },
     summary: {
       loading: 'Reading the article…', open: 'Open article', close: 'Close',
-      full_open: 'Full article', full_back: 'Summary', open_original: 'Open original article', full_loading: 'Preparing the full article…', full_orig_btn: 'Original text', full_tr_btn: 'Translated text', full_untranslated: '{n} paragraphs were not translated in time: open the article again to finish.', full_hint: 'Tap the summary to read the full article.', full_retry: 'Try again', full_edition: 'Full article',
+      from_feed: "Text taken from the site's feed: the page itself could not be downloaded ({reason}).", full_unavailable: 'Full article not available', full_open: 'Full article', full_back: 'Summary', open_original: 'Open original article', full_loading: 'Preparing the full article…', full_orig_btn: 'Original text', full_tr_btn: 'Translated text', full_untranslated: '{n} paragraphs were not translated in time: open the article again to finish.', full_hint: 'Tap the summary to read the full article.', full_retry: 'Try again', full_edition: 'Full article',
       stats: 'Statistics', st_fetch: 'Downloading the page', st_extract: 'Extracting the text', st_summarize: 'Building the summary', st_place: 'Finding the place', st_translate: 'Translating',
       with_ollama: 'with Ollama', with_google: 'with Google', then_google: 'then Google', then_ollama: 'then Ollama',
       with_libre: 'with the local translator', then_libre: 'then the translator',
@@ -228,7 +228,7 @@ const RSS_LOCALES = {
     op: { masthead: 'A Hírlap', edition: 'RSS Paper kiadás', news: 'hír', read: 'Olvasás', summary: 'Az összefoglaló' },
     summary: {
       loading: 'A cikk beolvasása…', open: 'Cikk megnyitása', close: 'Bezárás',
-      full_open: 'Teljes cikk', full_back: 'Összefoglaló', open_original: 'Eredeti cikk megnyitása', full_loading: 'A teljes cikk előkészítése…', full_orig_btn: 'Eredeti szöveg', full_tr_btn: 'Fordított szöveg', full_untranslated: '{n} bekezdés fordítása nem készült el időben: nyisd meg újra a cikket a befejezéshez.', full_hint: 'Koppints az összefoglalóra a teljes cikkhez.', full_retry: 'Újra', full_edition: 'Teljes cikk',
+      from_feed: 'A szöveg az oldal hírcsatornájából származik: magát az oldalt nem lehetett letölteni ({reason}).', full_unavailable: 'A teljes cikk nem érhető el', full_open: 'Teljes cikk', full_back: 'Összefoglaló', open_original: 'Eredeti cikk megnyitása', full_loading: 'A teljes cikk előkészítése…', full_orig_btn: 'Eredeti szöveg', full_tr_btn: 'Fordított szöveg', full_untranslated: '{n} bekezdés fordítása nem készült el időben: nyisd meg újra a cikket a befejezéshez.', full_hint: 'Koppints az összefoglalóra a teljes cikkhez.', full_retry: 'Újra', full_edition: 'Teljes cikk',
       stats: 'Statisztika', st_fetch: 'Az oldal letöltése', st_extract: 'A szöveg kinyerése', st_summarize: 'Az összefoglaló készítése', st_place: 'A hely keresése', st_translate: 'Fordítás olaszra',
       with_ollama: 'Ollamával', with_google: 'Google-lel', then_google: 'majd Google', then_ollama: 'majd Ollama',
       with_libre: 'a helyi fordítóval', then_libre: 'majd a fordító',
@@ -371,7 +371,7 @@ const RSS_LOCALES = {
     op: { masthead: 'Die Zeitung', edition: 'RSS-Paper-Ausgabe', news: 'Meldungen', read: 'Lesen', summary: 'Die Zusammenfassung' },
     summary: {
       loading: 'Artikel wird gelesen…', open: 'Artikel öffnen', close: 'Schließen',
-      full_open: 'Ganzer Artikel', full_back: 'Zusammenfassung', open_original: 'Originalartikel öffnen', full_loading: 'Der ganze Artikel wird vorbereitet…', full_orig_btn: 'Originaltext', full_tr_btn: 'Übersetzung', full_untranslated: '{n} Absätze wurden nicht rechtzeitig übersetzt: Artikel erneut öffnen, um fortzufahren.', full_hint: 'Tippe auf die Zusammenfassung, um den ganzen Artikel zu lesen.', full_retry: 'Erneut versuchen', full_edition: 'Ganzer Artikel',
+      from_feed: 'Text aus dem Feed der Seite: die Seite selbst ließ sich nicht laden ({reason}).', full_unavailable: 'Ganzer Artikel nicht verfügbar', full_open: 'Ganzer Artikel', full_back: 'Zusammenfassung', open_original: 'Originalartikel öffnen', full_loading: 'Der ganze Artikel wird vorbereitet…', full_orig_btn: 'Originaltext', full_tr_btn: 'Übersetzung', full_untranslated: '{n} Absätze wurden nicht rechtzeitig übersetzt: Artikel erneut öffnen, um fortzufahren.', full_hint: 'Tippe auf die Zusammenfassung, um den ganzen Artikel zu lesen.', full_retry: 'Erneut versuchen', full_edition: 'Ganzer Artikel',
       stats: 'Statistik', st_fetch: 'Seite wird geladen', st_extract: 'Text wird extrahiert', st_summarize: 'Zusammenfassung wird erstellt', st_place: 'Ort wird gesucht', st_translate: 'Übersetzung ins Italienische',
       with_ollama: 'mit Ollama', with_google: 'mit Google', then_google: 'dann Google', then_ollama: 'dann Ollama',
       with_libre: 'mit dem lokalen Übersetzer', then_libre: 'dann der Übersetzer',
@@ -519,7 +519,7 @@ const RSS_LOCALES = {
     },
     summary: {
       loading: "Sto leggendo l'articolo…", open: 'Apri articolo', close: 'Chiudi',
-      full_open: 'Articolo intero', full_back: 'Riassunto', open_original: 'Apri articolo originale', full_loading: "Preparo l'articolo intero…", full_orig_btn: 'Testo originale', full_tr_btn: 'Testo tradotto', full_untranslated: "{n} paragrafi non sono stati tradotti in tempo: riapri l'articolo per completare.", full_hint: "Tocca il riassunto per leggere l'articolo intero.", full_retry: 'Riprova', full_edition: 'Articolo intero',
+      from_feed: 'Testo preso dal feed del sito: la pagina non si poteva scaricare ({reason}).', full_unavailable: 'Articolo intero non disponibile', full_open: 'Articolo intero', full_back: 'Riassunto', open_original: 'Apri articolo originale', full_loading: "Preparo l'articolo intero…", full_orig_btn: 'Testo originale', full_tr_btn: 'Testo tradotto', full_untranslated: "{n} paragrafi non sono stati tradotti in tempo: riapri l'articolo per completare.", full_hint: "Tocca il riassunto per leggere l'articolo intero.", full_retry: 'Riprova', full_edition: 'Articolo intero',
       stats: 'Statistiche', st_fetch: 'Scarico la pagina', st_extract: 'Estraggo il testo', st_summarize: 'Creo il riassunto', st_place: 'Cerco il luogo', st_translate: 'Traduco in italiano',
       with_ollama: 'con Ollama', with_google: 'con Google', then_google: 'poi Google', then_ollama: 'poi Ollama',
       with_libre: 'con il traduttore locale', then_libre: 'poi il traduttore',
@@ -1581,6 +1581,7 @@ class RssNewsCard extends HTMLElement {
     const translationFailed = !data.translated && data.lang && data.lang !== 'it' && !!data.translation_warning;
     if (data.translated) notes.push(t.translated);
     else if (translationFailed) notes.push(t.not_translated);
+    if (data.from_feed) notes.push(String(t.from_feed).replace('{reason}', data.from_feed));
     // Quale server ha risposto: versione (se il server la dichiara) e build.
     // Serve a verificare a colpo d'occhio che sul server giri il file aggiornato.
     const srv = [data.version ? 'v' + data.version : null, data.build].filter(Boolean).join(' · ');
@@ -1712,7 +1713,7 @@ class RssNewsCard extends HTMLElement {
         const lastProg = this._fullProgress ? this._fullProgress.last() : null;
         this._stopFullProgress();
         if (this._fullOverlay !== ov || (err && err.name === 'AbortError' && !ov.isConnected)) return;
-        body.innerHTML = this._summaryFallbackHtml(article, err, t, lastProg)
+        body.innerHTML = this._summaryFallbackHtml(article, err, { ...t, unavailable: t.full_unavailable || t.unavailable }, lastProg)
           + `<div class="rss-sum-note"><button type="button" class="rss-sum-btn rss-sum-btn-secondary rss-full-retry">${this._escHtml(t.full_retry)}</button></div>`;
         const rb = body.querySelector('.rss-full-retry');
         if (rb) rb.addEventListener('click', () => this._loadFullArticle(article, ov, true));
@@ -1745,6 +1746,7 @@ class RssNewsCard extends HTMLElement {
       return `<section class="rss-full-sec">${title ? `<h2 class="rss-full-sec-title">${esc(title)}</h2>` : ''}<div class="rss-full-text">${inner}</div></section>`;
     }).join('');
     const notes = [];
+    if (data.from_feed) notes.push(esc(String(t.from_feed).replace('{reason}', data.from_feed)));
     if (data.partial) notes.push(esc(t.partial_note));
     if (data.translated) notes.push(esc(t.translated));
     if (data.untranslated) {

@@ -44,7 +44,7 @@ define('MAX_RELATED_IMAGE_TRIES', 3);
 // toccata a mano, e non dipende da settings.php). Serve solo a verificare al
 // volo, dalla risposta JSON, se il file effettivamente in esecuzione sul
 // server è quello nuovo o una versione precedente rimasta in giro.
-define('SCRIPT_BUILD', '2026-11-19-01');
+define('SCRIPT_BUILD', '2026-12-10-01');   // 2026-12-10-01: salva il testo completo degli articoli che arriva nel feed (cache/feed_text/)
 
 $settings = require __DIR__ . '/settings.php';
 define('API_TOKEN', $settings['api_token']);
@@ -229,6 +229,30 @@ function flush_source_to_cache(string $sourceName, array $newArticles): void {
 // scartato PRIMA di essere arricchito (niente scraping og:image sprecato,
 // niente traduzione). Se il file non esiste, nessun filtro è attivo.
 define('BLOCKED_PATHS_FILE', BASE_DIR . '/cache/blocked_paths.json');
+
+// Testo completo degli articoli come arriva nel feed (<content:encoded> in RSS, <content> in Atom),
+// un file per articolo. summarize.php lo usa per riassunto e articolo intero quando il sito blocca
+// il download della pagina (es. Cloudflare con la pagina di verifica) o la pagina ha poco testo.
+// Si salva solo se è davvero lungo (non le due righe di anteprima); i file vecchi si cancellano da soli.
+define('FEED_TEXT_DIR', BASE_DIR . '/cache/feed_text');
+function save_feed_text(string $link, string $html): void {
+    try {
+        if ($link === '' || trim($html) === '') return;
+        $plain = trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+        if (mb_strlen($plain) < 700) return;
+        if (!is_dir(FEED_TEXT_DIR)) @mkdir(FEED_TEXT_DIR, 0775, true);
+        $f = FEED_TEXT_DIR . '/' . sha1($link) . '.html';
+        if (is_file($f) && filesize($f) === strlen($html)) { @touch($f); return; }
+        @file_put_contents($f, $html, LOCK_EX);
+        if (mt_rand(1, 50) === 1) {
+            foreach (glob(FEED_TEXT_DIR . '/*.html') ?: [] as $old) {
+                if (time() - (int) @filemtime($old) > 14 * 86400) @unlink($old);
+            }
+        }
+    } catch (\Throwable $e) {
+        // mai bloccare l'aggiornamento delle notizie per questo
+    }
+}
 
 require BASE_DIR . '/lib/gnews_decoder.php';
 require BASE_DIR . '/lib/image_scraper.php';
@@ -831,6 +855,8 @@ while ($processed < $batch_size) {
                             }
 
                             $desc_parsed = parse_gnews_description((string) $item->description);
+                            save_feed_text($item_link, isset($ns['content']) && trim((string) $item->children($ns['content'])->encoded) !== ''
+                                ? (string) $item->children($ns['content'])->encoded : (string) $item->description);
 
                             $items_raw[] = [
                                 'title'       => trim((string) $item->title),
@@ -923,6 +949,7 @@ while ($processed < $batch_size) {
                             }
 
                             $desc_parsed = parse_gnews_description($description_raw);
+                            save_feed_text($link, trim((string) ($item->content ?? '')) !== '' ? (string) $item->content : $description_raw);
 
                             $items_raw[] = [
                                 'title'       => trim((string) $item->title),
